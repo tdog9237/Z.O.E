@@ -36,7 +36,7 @@
 
     /* Avatar */
     #avatar-panel {
-      width: 360px;
+      width: 180px;
       background: var(--surface2);
       border-right: 1px solid var(--border);
       display: flex;
@@ -46,21 +46,21 @@
       overflow-y: auto;
       position: relative;
       flex-shrink: 0;
-      padding: 15px;
+      padding: 10px 8px;
     }
     #avatar-panel::-webkit-scrollbar{width:3px;}
     #avatar-panel::-webkit-scrollbar-thumb{background:var(--border);border-radius:4px;}
-    #three-canvas { border-radius:16px; }
+    #three-canvas { border-radius:12px; }
     #poly-state {
-      font-size:11px;color:var(--accent2);letter-spacing:2px;
+      font-size:10px;color:var(--accent2);letter-spacing:1.5px;
       text-transform:uppercase;font-weight:500;text-align:center;
     }
     .orbit-ring {
       position:absolute; border-radius:50%; border:1px solid rgba(124,106,247,0.08);
       pointer-events:none; animation:spin linear infinite;
     }
-    .orbit-ring:nth-child(1){width:300px;height:300px;top:50%;left:50%;transform:translate(-50%,-50%);animation-duration:25s;}
-    .orbit-ring:nth-child(2){width:240px;height:240px;top:50%;left:50%;transform:translate(-50%,-50%);animation-duration:18s;animation-direction:reverse;}
+    .orbit-ring:nth-child(1){width:160px;height:160px;top:50%;left:50%;transform:translate(-50%,-50%);animation-duration:25s;}
+    .orbit-ring:nth-child(2){width:130px;height:130px;top:50%;left:50%;transform:translate(-50%,-50%);animation-duration:18s;animation-direction:reverse;}
     @keyframes spin{to{transform:translate(-50%,-50%) rotate(360deg)}}
     @keyframes spin-loader{to{transform:rotate(360deg)}}
 
@@ -129,21 +129,20 @@
 <body>
 
 <header>
-  <div class="header-info" style="display:flex; align-items:center; width:330px;">
-    <div style="width: 330px; height: 42px; border-radius: 12px; background: linear-gradient(135deg, rgba(138,43,226,0.35), rgba(0,229,255,0.25)); border: 1.5px solid var(--accent); display: flex; align-items: center; justify-content: center; box-shadow: 0 0 14px var(--glow);">
-      <span style="font-family: 'Inter', system-ui, sans-serif; font-weight: 900; font-size: 22px; background: linear-gradient(135deg, #00E5FF, #B388FF); -webkit-background-clip: text; -webkit-text-fill-color: transparent; filter: drop-shadow(0 0 8px rgba(0,229,255,0.7)); letter-spacing: 4px;">Z.O.E</span>
+  <div class="header-info" style="display:flex; align-items:center; width:165px;">
+    <div style="width: 165px; height: 38px; border-radius: 10px; background: linear-gradient(135deg, rgba(138,43,226,0.35), rgba(0,229,255,0.25)); border: 1.5px solid var(--accent); display: flex; align-items: center; justify-content: center; box-shadow: 0 0 12px var(--glow);">
+      <span style="font-family: 'Inter', system-ui, sans-serif; font-weight: 900; font-size: 18px; background: linear-gradient(135deg, #00E5FF, #B388FF); -webkit-background-clip: text; -webkit-text-fill-color: transparent; filter: drop-shadow(0 0 8px rgba(0,229,255,0.7)); letter-spacing: 3px;">Z.O.E</span>
     </div>
   </div>
-  <select id="engine-select" class="ctrl-btn" onchange="setEngine()" style="margin-left:auto; margin-right:15px; padding:6px 10px; border-radius:8px; outline:none; background:var(--surface2);">
-    <option value="ollama" selected>Local In-Memory (Ollama ps)</option>
-  </select>
-  <select id="model-select" class="ctrl-btn" onchange="saveSelectedModel()" style="margin-right:15px; padding:6px 10px; border-radius:8px; outline:none; background:var(--surface2);">
-    <option value="auto">Auto (Local In-Memory)</option>
-  </select>
+  <div id="engine-badge" style="margin-left:auto; margin-right:15px; padding:6px 14px; border-radius:20px; font-size:12px; font-weight:600; background:rgba(138,43,226,0.18); border:1.5px solid rgba(179,136,255,0.45); color:#d8b4fe; display:flex; align-items:center; gap:8px; box-shadow:0 0 12px rgba(138,43,226,0.25);">
+    <span style="width:8px; height:8px; border-radius:50%; background:#00e5ff; box-shadow:0 0 8px #00e5ff;"></span>
+    <span>Wilsonian RG Braid Dense Apex</span>
+    <span style="font-size:10px; color:#a78bfa; background:rgba(255,255,255,0.08); padding:1px 6px; border-radius:6px;">GPU</span>
+  </div>
+  <input type="hidden" id="engine-select" value="wilsonian" />
+  <input type="hidden" id="model-select" value="wilsonian" />
 
-  <button id="skills-badge" class="ctrl-btn" onclick="openSkillsModal()" style="margin-right:10px; padding:6px 12px; border-radius:8px; background:rgba(0,229,255,0.15); border:1px solid var(--accent); color:var(--accent); font-weight:600; font-size:12px; display:flex; align-items:center; gap:6px; cursor:pointer;" title="View Active Student Skills">⚡ Skills (4)</button>
-  <button id="register-face-btn" class="ctrl-btn" onclick="registerFace()" style="margin-right:10px; padding:6px 10px; border-radius:8px; background:var(--surface2);">👤 Register Face</button>
-  <div id="user-badge" class="ctrl-btn" style="margin-right:15px; padding:6px 12px; border-radius:8px; background:var(--surface2); color:var(--muted); font-size:12px; display:flex; align-items:center; gap:6px; cursor:default; border:1px solid var(--border);" title="Retina Face Recognition Status">👤 Scanning…</div>
+  <button id="skills-badge" class="ctrl-btn" onclick="openSkillsModal()" style="margin-right:15px; padding:6px 12px; border-radius:8px; background:rgba(0,229,255,0.15); border:1px solid var(--accent); color:var(--accent); font-weight:600; font-size:12px; display:flex; align-items:center; gap:6px; cursor:pointer;" title="View Active Student Skills">⚡ Skills (4)</button>
   <select id="voice-select" class="ctrl-btn" style="margin-right:15px; padding:6px 10px; border-radius:8px; outline:none; background:var(--surface2);">
     <option value="en-US-AriaNeural">Aria (US)</option>
     <option value="en-US-AvaNeural">Ava (US - Natural)</option>
@@ -164,27 +163,19 @@
 
   <!-- 3D Avatar -->
   <div id="avatar-panel">
-    <div id="poly-state" style="margin-top:10px;">Dormant</div>
+    <div id="poly-state" style="margin-top:6px;">Dormant</div>
     
     <!-- Z.O.E Holographic Portrait -->
-    <div id="portrait-container" style="position:relative; width:330px; height:260px; border-radius:16px; overflow:hidden; border:2px solid var(--border); margin-top:14px; box-shadow:0 0 16px var(--glow); background:#000; display:flex; align-items:center; justify-content:center; flex-shrink:0;">
-      <div id="video-loading-placeholder" style="position:absolute; inset:0; display:flex; flex-direction:column; align-items:center; justify-content:center; background:#07070a; z-index:2; color:var(--muted); font-size:11px; font-weight:500; letter-spacing:1px; text-align:center;">
-        <div class="loading-spinner" style="width:24px; height:24px; border:2px solid rgba(138,43,226,0.1); border-top-color:var(--accent); border-radius:50%; animation:spin-loader 1s linear infinite; margin-bottom:10px;"></div>
+    <div id="portrait-container" style="position:relative; width:165px; height:290px; max-height:calc(100vh - 120px); border-radius:14px; overflow:hidden; border:2px solid var(--border); margin-top:10px; box-shadow:0 0 14px var(--glow); background:#000; display:flex; align-items:center; justify-content:center; flex-shrink:0;">
+      <div id="video-loading-placeholder" style="position:absolute; inset:0; display:flex; flex-direction:column; align-items:center; justify-content:center; background:#07070a; z-index:2; color:var(--muted); font-size:10px; font-weight:500; letter-spacing:1px; text-align:center;">
+        <div class="loading-spinner" style="width:20px; height:20px; border:2px solid rgba(138,43,226,0.1); border-top-color:var(--accent); border-radius:50%; animation:spin-loader 1s linear infinite; margin-bottom:8px;"></div>
         Loading Z.O.E...
       </div>
-      <img id="portrait-fallback-img" src="zoe_avatar.png" alt="Z.O.E Avatar" style="position:absolute; inset:0; width:100%; height:100%; object-fit:cover; z-index:1; border-radius:16px; transition:transform 0.3s ease, filter 0.3s ease;">
       <video id="portrait-video" autoplay playsinline
-             style="position:absolute; inset:0; width:100%; height:100%; object-fit:cover; border-radius:16px; z-index:3; opacity:0; transition:opacity 0.5s ease;"></video>
+             style="position:absolute; inset:0; width:100%; height:100%; object-fit:cover; border-radius:14px; z-index:3; opacity:1; transition:opacity 0.3s ease;"></video>
       <audio id="webrtc-audio" autoplay style="display:none;"></audio>
     </div>
-    <div style="font-size:10px; color:var(--muted); margin-top:6px; letter-spacing:1px; margin-bottom:14px;">Z.O.E PORTRAIT</div>
-    
-    <!-- Webcam Retina (Visible to help user position face) -->
-    <div style="position:relative; width:330px; height:180px; border-radius:16px; overflow:hidden; border:2px solid var(--border); margin-top:10px; box-shadow:0 0 12px var(--glow); background:#000; flex-shrink:0;">
-      <video id="webcam-video" autoplay playsinline muted style="width:100%; height:100%; object-fit:cover; transform: scaleX(-1);"></video>
-      <canvas id="webcam-canvas" style="display:none;"></canvas>
-    </div>
-    <div style="font-size:10px; color:var(--muted); margin-top:6px; letter-spacing:1px; margin-bottom:14px;">Z.O.E'S RETINA</div>
+    <div style="font-size:9px; color:var(--muted); margin-top:6px; letter-spacing:1px;">Z.O.E LIVE AVATAR</div>
   </div>
 
   <!-- Chat -->
@@ -288,8 +279,10 @@ const webrtcParam = urlParams.get('webrtc');
 if (webrtcParam) {
   localStorage.setItem('webrtcServerUrl', webrtcParam.replace(/\/+$/, ''));
 }
-const isLocalhost = window.location.hostname === 'localhost' || window.location.hostname === '127.0.0.1';
-const defaultWebrtcUrl = isLocalhost ? 'http://' + window.location.hostname + ':7860' : 'http://' + window.location.hostname + ':7861';
+const defaultWebrtcUrl = 'http://' + window.location.hostname + ':7860';
+if (localStorage.getItem('webrtcServerUrl') && localStorage.getItem('webrtcServerUrl').includes(':7861')) {
+  localStorage.removeItem('webrtcServerUrl');
+}
 window.webrtcServerUrl = (webrtcParam || localStorage.getItem('webrtcServerUrl') || defaultWebrtcUrl).replace(/\/+$/, '');
 
 // ── State Machine ────────────────────────────────────────
@@ -424,7 +417,7 @@ async function checkStatus(){
       }
     } else {
       statusDot.className = 'ready';
-      statusLbl.textContent = 'APIs: OpenCode Fallbacks';
+      statusLbl.textContent = 'Wilsonian Continuous RG Braid Apex (GPU)';
       activatePoly();
     }
 
@@ -441,7 +434,7 @@ async function checkStatus(){
 }
 async function loadModelsDropdown() {
   const modelSelect = document.getElementById('model-select');
-  if (!modelSelect) return;
+  if (!modelSelect || modelSelect.tagName !== 'SELECT') return;
   try {
     const res = await fetch('/models');
     if (!res.ok) return;
@@ -483,9 +476,16 @@ checkStatus();
 loadModelsDropdown();
 clearHistory();
 
+let isUserTyping = false;
 function autoResize(el){el.style.height='auto';el.style.height=Math.max(64,el.scrollHeight)+'px';}
-function handleKey(e){if(e.key==='Enter'&&!e.shiftKey){e.preventDefault();sendMessage();}}
-function sendSuggestion(el){input.value=el.textContent;autoResize(input);sendMessage();}
+function handleKey(e){if(e.key==='Enter'&&!e.shiftKey){e.preventDefault();isUserTyping=false;sendMessage();}}
+function sendSuggestion(el){input.value=el.textContent;autoResize(input);isUserTyping=false;sendMessage();}
+
+if(input){
+  input.addEventListener('focus', ()=>{ isUserTyping = true; });
+  input.addEventListener('input', ()=>{ isUserTyping = true; autoResize(input); });
+  input.addEventListener('blur', ()=>{ if(!input.value.trim()) isUserTyping = false; });
+}
 
 function appendMsg(role,text,meta_extra,skipSave=false){
   if(!skipSave) {
@@ -588,13 +588,25 @@ let lastPolyAvatar = "";
 
 async function sendMessage(textOverride){
   const text = textOverride || input.value.trim();
-  if(!text||isGenerating) return;
-  if(isSelfEcho(text)) {
-    console.log("[Anti-Loop] Refusing to send self-echo:", text);
-    input.value = '';
+  if(!text) return;
+  if(isGenerating) {
+    // If the user sends a new message while previous response is generating or speaking,
+    // interrupt immediately and proceed with user's new message
+    stopGeneration();
+  }
+  if(textOverride && isSelfEcho(text)) {
+    console.log("[Anti-Loop] Refusing to send audio self-echo:", text);
     return;
   }
-  isGenerating=true; sendBtn.style.display='none'; document.getElementById('stop-btn').style.display='flex';
+  // Immediately interrupt any ongoing speech so new user question takes priority
+  if(currentAudio){
+    try { currentAudio.pause(); currentAudio.src=''; currentAudio=null; } catch(e){}
+  }
+  if(speakTimeout){
+    clearTimeout(speakTimeout);
+    speakTimeout=null;
+  }
+  isGenerating=true;
   stopListening();
   if(!textOverride){input.value=''; input.style.height='auto';}
   appendMsg('user',text);
@@ -606,9 +618,13 @@ async function sendMessage(textOverride){
     const engine = document.getElementById('engine-select').value;
     const model = document.getElementById('model-select').value;
     const agentMode = document.getElementById('agent-mode') ? document.getElementById('agent-mode').checked : false;
-    const imgFrame = getWebcamFrame();
-    const payload = {message:text, voice:voice, engine:engine, model:model, agent_mode:agentMode};
-    if (imgFrame) { payload.image_data = imgFrame; }
+    const payload = {
+      message: text,
+      voice: voice,
+      engine: engine,
+      model: model,
+      agent_mode: agentMode
+    };
 
     const r = await fetch('/chat',{
       method:'POST',
@@ -619,12 +635,33 @@ async function sendMessage(textOverride){
     hideTyping();
     if(!r.ok) {
         appendMsg('poly','Error: ' + await r.text());
+        isGenerating = false;
+        sendBtn.style.display = 'flex';
+        document.getElementById('stop-btn').style.display = 'none';
         setState(continuousMode?'listening':'idle');
         return;
     }
 
     const data = await r.json();
     const replyText = data.reply || "";
+
+    // 1. Restore input interactivity IMMEDIATELY so user can type without waiting
+    isGenerating = false;
+    sendBtn.style.display = 'flex';
+    document.getElementById('stop-btn').style.display = 'none';
+    if (!continuousMode) {
+      input.focus();
+    }
+    
+    // 2. Record assistant reply in echo memory to prevent self-looping
+    lastPolyReply = replyText;
+    if (!window.recentZoeReplies) window.recentZoeReplies = [];
+    window.recentZoeReplies.push(replyText.toLowerCase());
+    if (window.recentZoeReplies.length > 8) window.recentZoeReplies.shift();
+
+    // 3. Mark speaking state and keep microphone stopped
+    setState('speaking');
+    stopListening();
     
     // Create message bubble
     metaStr = new Date().toLocaleTimeString([],{hour:'2-digit',minute:'2-digit'});
@@ -656,53 +693,43 @@ async function sendMessage(textOverride){
     chatEl.appendChild(msgDiv);
     chatEl.scrollTop = chatEl.scrollHeight;
     
-    // Show which skill or model answered (helps students debug their skills)
+    // Show which skill or model answered
     metaDiv.textContent = metaStr + ' · ' + (data.model || 'Z.O.E');
 
-    // Native mode or standalone: speak the reply with Edge-TTS locally whenever WebRTC avatar is not streaming.
+    // Native mode or fallback: speak the reply locally if WebRTC avatar is not streaming
     if (ZOE_NATIVE_MODE || !window.isWebRTCConnected) {
         speakText(replyText);
     }
 
-    // Save to history
-    // Estimate Z.O.E's speech duration accurately (~170 WPM = ~2.8 words/sec + 400ms lead-out buffer)
-    const wordCount = replyText.split(/\s+/).length;
-    const speakTime = Math.max(3000, (wordCount / 2.2) * 1000 + 1500);
+    // Accurate speech duration
+    const wordCount = replyText.split(/\s+/).filter(w => w.length > 0).length;
+    const speakTime = Math.max(2500, Math.round((wordCount / 2.5) * 1000 + 800));
     
     if (speakTimeout) clearTimeout(speakTimeout);
     speakTimeout = setTimeout(() => {
-        isGenerating = false;
         lastPolySpeechTime = Date.now();
-        sendBtn.style.display = 'flex';
-        document.getElementById('stop-btn').style.display = 'none';
         setState(continuousMode ? 'listening' : 'idle');
-        if (!continuousMode) {
-            input.focus();
-        } else {
+        if (continuousMode) {
             setTimeout(() => {
-                if (STATE !== 'speaking' && !isGenerating) {
+                if (STATE !== 'speaking' && !isGenerating && continuousMode) {
                     startListening();
                 }
-            }, 300);
+            }, 600);
         }
     }, speakTime);
 
   }catch(e){
     hideTyping();
-    appendMsg('poly','Connection lost: ' + e.message);
-    
-    // 5-second cooldown before releasing state to prevent feedback loops if she is still speaking
-    setTimeout(() => {
-        isGenerating = false;
-        sendBtn.style.display = 'flex';
-        document.getElementById('stop-btn').style.display = 'none';
-        if(!continuousMode) {
-            input.focus();
-        } else {
-            setState('listening');
-            startListening();
-        }
-    }, 5000);
+    appendMsg('poly','Connection notice: ' + e.message);
+    isGenerating = false;
+    sendBtn.style.display = 'flex';
+    document.getElementById('stop-btn').style.display = 'none';
+    if(!continuousMode) {
+        input.focus();
+    } else {
+        setState('listening');
+        startListening();
+    }
   }
 }
 
@@ -720,29 +747,19 @@ async function refreshIdlePortrait(){
 }
 
 function showPortraitVideo(url, isIdle, withAudio, onPlayStart, onEndCallback) {
+  portraitVideo.style.opacity = '1';
+  const placeholder = document.getElementById('video-loading-placeholder');
+  if (placeholder) placeholder.style.display = 'none';
   if (url === 'webrtc') {
     portraitVideo.muted = !withAudio;
     if (portraitVideo.srcObject) {
       portraitVideo.play().catch(e => console.log("WebRTC play resume:", e));
     }
-    portraitVideo.style.opacity = '1';
-    const placeholder = document.getElementById('video-loading-placeholder');
-    if (placeholder) placeholder.style.display = 'none';
-    // idle-video removed
     if(onPlayStart) onPlayStart();
     return;
   }
-  if (isIdle) {
-    portraitVideo.style.opacity = '0';
-    setTimeout(() => { portraitVideo.src = ''; if(onPlayStart) onPlayStart(); }, 400);
-  } else {
-    if (portraitVideo.style.opacity === '1') {
-      portraitVideo.style.opacity = '0';
-      setTimeout(() => { _loadAndPlay(url, false, withAudio, onEndCallback, onPlayStart); }, 400);
-    } else {
-      _loadAndPlay(url, false, withAudio, onEndCallback, onPlayStart);
-    }
-  }
+  // Keep live WebRTC idle loop active
+  if(onPlayStart) onPlayStart();
 }
 
 function _loadAndPlay(url, loop, withAudio, onEndedCallback, onStartCallback) {
@@ -804,36 +821,15 @@ function cleanSpeechTranscript(text) {
   
   // Phonetic/mishearing mappings for "hi Z.O.E" / "hi zoe" or similar
   const phraseMappings = {
-    "call hello": "hi zoe",
-    "cal hello": "hi zoe",
-    "hi hello": "hi zoe",
-    "high hello": "hi zoe",
-    "hey hello": "hey zoe",
     "hi zoey": "hi zoe",
     "hey zoey": "hey zoe",
-    "hi zoe": "hi zoe",
-    "hey zoe": "hey zoe",
     "hi z.o.e": "hi zoe",
     "hey z.o.e": "hey zoe",
-    "hi zoe's": "hi zoe",
-    "so we": "zoe",
     "zoey": "zoe",
     "zoie": "zoe",
     "zowie": "zoe",
     "z.o.e": "zoe",
-    "z o e": "zoe",
-    "hi holy": "hi zoe",
-    "hi wholly": "hi zoe",
-    "hi hawley": "hi zoe",
-    "hi holly": "hi zoe",
-    "hi poly": "hi zoe",
-    "how long": "hi zoe",
-    "wholly": "zoe",
-    "hawley": "zoe",
-    "holy": "zoe",
-    "folly": "zoe",
-    "poly": "zoe",
-    "holly": "zoe"
+    "z o e": "zoe"
   };
 
   for (const [misheard, corrected] of Object.entries(phraseMappings)) {
@@ -845,21 +841,43 @@ function cleanSpeechTranscript(text) {
 }
 
 function isSelfEcho(transcript) {
-  if (!transcript || !lastPolyReply) return false;
-  const tClean = transcript.toLowerCase().replace(/[^a-z0-9]/g, ' ').replace(/\s+/g, ' ').trim();
-  const rClean = lastPolyReply.toLowerCase().replace(/[^a-z0-9]/g, ' ').replace(/\s+/g, ' ').trim();
-  if (!tClean || !rClean) return false;
+  if (!transcript) return false;
+  const cleanT = transcript.toLowerCase().replace(/[^a-z0-9\s]/g, ' ').replace(/\s+/g, ' ').trim();
+  if (!cleanT) return false;
 
-  if (rClean.includes(tClean) || tClean.includes(rClean)) return true;
-
-  const tWords = tClean.split(' ').filter(w => w.length > 1);
-  if (tWords.length === 0) return false;
-  const rWords = new Set(rClean.split(' '));
-  let matches = 0;
-  for (const w of tWords) {
-    if (rWords.has(w)) matches++;
+  // 1. Echo buffer: discard any audio within 600ms of Zoe's speech completing
+  if (Date.now() - lastPolySpeechTime < 600) {
+    console.log("[Anti-Loop] Discarding post-speech echo within buffer:", transcript);
+    return true;
   }
-  return (matches / tWords.length) >= 0.35;
+
+  const tWords = cleanT.split(/\s+/).filter(w => w.length > 2);
+  if (tWords.length === 0) return true; // Discard single junk tokens
+
+  // 2. Check against all recent Zoe replies in memory
+  const history = window.recentZoeReplies || (lastPolyReply ? [lastPolyReply.toLowerCase()] : []);
+  for (const reply of history) {
+    const cleanR = reply.replace(/[^a-z0-9\s]/g, ' ').replace(/\s+/g, ' ').trim();
+    if (!cleanR) continue;
+
+    // Direct phrase containment for substantial utterances (>= 4 words)
+    if (tWords.length >= 4 && (cleanR.includes(cleanT) || cleanT.includes(cleanR))) {
+      console.log("[Anti-Loop] Substring match with assistant speech:", transcript);
+      return true;
+    }
+
+    // Word overlap match (if >= 75% of words belong to recent assistant speech)
+    const rWords = new Set(cleanR.split(/\s+/).filter(w => w.length > 2));
+    let matchCount = 0;
+    for (const w of tWords) {
+      if (rWords.has(w)) matchCount++;
+    }
+    if (tWords.length >= 4 && (matchCount / tWords.length >= 0.75)) {
+      console.log(`[Anti-Loop] Word overlap echo caught (${matchCount}/${tWords.length}):`, transcript);
+      return true;
+    }
+  }
+  return false;
 }
 
 function startTalk(){
@@ -933,6 +951,9 @@ function toggleContinuous(){
     contBtn.textContent = '🎙 Listening…';
     modeLbl.textContent = 'Continuous mode ON — speak naturally';
     if (muted) toggleMute();
+    if (isGenerating || STATE === 'speaking' || STATE === 'thinking') {
+      stopGeneration();
+    }
     startListening();
   } else {
     contBtn.textContent = '🎙 Continuous';
@@ -944,7 +965,10 @@ function toggleContinuous(){
 function stopListening() {
   ignoreSpeech = true;
   contListening = false;
-  if (contRestartTimer) clearTimeout(contRestartTimer);
+  if (contRestartTimer) {
+    clearTimeout(contRestartTimer);
+    contRestartTimer = null;
+  }
   if (contRecognizer) {
     try {
       contRecognizer.onresult = null;
@@ -955,15 +979,23 @@ function stopListening() {
     } catch(e) {}
     contRecognizer = null;
   }
+  if (STATE === 'listening') {
+    setState('idle');
+  }
 }
 
 function startListening(){
-  if(!continuousMode || isGenerating || contListening || STATE === 'speaking' || STATE === 'thinking') return;
+  if(!continuousMode || isGenerating || contListening) return;
+  if(STATE === 'speaking' || STATE === 'thinking') {
+    return;
+  }
   ignoreSpeech = false;
   const SpeechRecognition = window.SpeechRecognition || window.webkitSpeechRecognition;
   if(!SpeechRecognition){modeLbl.textContent='Speech not supported';return;}
 
-  if(currentAudio){currentAudio.pause();currentAudio.src='';currentAudio=null;}
+  if(currentAudio){
+    try { currentAudio.pause(); currentAudio.src=''; currentAudio=null; } catch(e){}
+  }
 
   contRecognizer = new SpeechRecognition();
   contRecognizer.continuous = true;
@@ -977,22 +1009,18 @@ function startListening(){
     if (ignoreSpeech || isGenerating || STATE === 'speaking' || STATE === 'thinking') {
       return;
     }
+    // Never overwrite user manual typing or active input focus
+    if (isUserTyping || (document.activeElement === input && input.value.trim().length > 0)) {
+      return;
+    }
     const latestResult = e.results[e.results.length - 1];
     if (!latestResult) return;
     const currentText = latestResult[0].transcript.trim();
+    if (!currentText) return;
     const cleanedText = cleanSpeechTranscript(currentText);
 
-    if (Date.now() - lastPolySpeechTime < 3500) {
-      console.log("[Anti-Loop] Discarding post-speech speaker reverberation:", cleanedText);
-      clearTimeout(silenceTimer);
-      input.value = '';
-      return;
-    }
-
-    if (isSelfEcho(cleanedText)) {
-      console.log("[Anti-Loop] Ignored self-echo from mic:", cleanedText);
-      clearTimeout(silenceTimer);
-      input.value = '';
+    // Discard speaker echo within 600ms of avatar speech finishing or verified verbatim echo
+    if (Date.now() - lastPolySpeechTime < 600 || isSelfEcho(cleanedText)) {
       return;
     }
 
@@ -1000,6 +1028,8 @@ function startListening(){
     autoResize(input);
 
     clearTimeout(silenceTimer);
+    // Responsive silence debounce: 750ms when utterance is finalized by Chrome, 1100ms on interim
+    const silenceDelay = latestResult.isFinal ? 750 : 1100;
     silenceTimer = setTimeout(()=>{
       const textToSend = input.value.trim();
       if(textToSend && !isGenerating && STATE !== 'speaking' && STATE !== 'thinking' && !isSelfEcho(textToSend)){
@@ -1007,7 +1037,7 @@ function startListening(){
         input.value = '';
         input.style.height = 'auto';
       }
-    }, 2500);
+    }, silenceDelay);
   };
 
   contRecognizer.onend = () => {
@@ -1037,13 +1067,6 @@ function startListening(){
   contListening = true;
   setState('listening');
   try{contRecognizer.start();}catch(e){}
-}
-
-function stopListening(){
-  ignoreSpeech = true;
-  if(contRecognizer){try{contRecognizer.stop();}catch(e){}}
-  contListening = false;
-  setState('idle');
 }
 
 // ── Model Selection ────────────────────────────────────────
@@ -1108,7 +1131,7 @@ async function setEngine() {
   const statusLbl = document.getElementById('status-label');
   
   statusDot.className = 'loading';
-  statusLbl.textContent = engine === 'ollama' ? 'Connecting to Ollama…' : 'Switching to APIs…';
+  statusLbl.textContent = engine === 'llamacpp' ? 'Activating In-Python Llama.cpp…' : 'Activating Wilsonian RG Braid…';
   
   try {
     setState('thinking');
@@ -1122,131 +1145,6 @@ async function setEngine() {
   } catch(e) {
     console.error(e);
   }
-}
-
-async function registerFace() {
-  const name = prompt("Enter your name to register your face:");
-  if (!name) return;
-  
-  const imgFrame = getWebcamFrame();
-  if (!imgFrame) {
-      alert("Webcam is not active or hasn't loaded yet. Please verify webcam access is allowed.");
-      return;
-  }
-  
-  try {
-      const response = await fetch('/register_face', {
-          method: 'POST',
-          headers: {'Content-Type': 'application/json'},
-          body: JSON.stringify({ name: name, image_data: imgFrame })
-      });
-      const result = await response.json();
-      if (response.ok) {
-          alert(result.message);
-          hasGreetedUser = false;
-          recognizedUserName = name;
-          setTimeout(checkWebcamFace, 500);
-      } else {
-          alert("Error: " + result.error);
-      }
-  } catch(e) {
-      alert("Failed to communicate with server: " + e.message);
-  }
-}
-
-// ── Webcam Retina Initialization ─────────────────────────
-const videoElement = document.getElementById('webcam-video');
-const webcamCanvas = document.getElementById('webcam-canvas');
-
-let bootupGreetingDone = false;
-
-async function initWebcam() {
-  try {
-    let stream = null;
-    try {
-      stream = await navigator.mediaDevices.getUserMedia({ video: { width: { ideal: 640 }, height: { ideal: 480 }, facingMode: "user" } });
-    } catch(e) {
-      stream = await navigator.mediaDevices.getUserMedia({ video: true });
-    }
-    videoElement.srcObject = stream;
-    await videoElement.play().catch(e => console.log("Retina play:", e));
-    console.log("[Retina] Camera feed active.");
-    startFaceMonitoring();
-  } catch (err) {
-    console.warn("[Retina] Webcam permission denied or not available:", err);
-  }
-}
-
-function getWebcamFrame() {
-  if (videoElement.srcObject && videoElement.readyState >= 2) {
-    const ctx = webcamCanvas.getContext('2d');
-    webcamCanvas.width = 224;
-    webcamCanvas.height = 224;
-    ctx.drawImage(videoElement, 0, 0, 224, 224);
-    return webcamCanvas.toDataURL('image/jpeg', 0.8);
-  }
-  return null;
-}
-
-let faceMonitoringInterval = null;
-let recognizedUserName = null;
-let hasGreetedUser = false;
-
-async function checkWebcamFace() {
-  if (isGenerating) return;
-  const frame = getWebcamFrame();
-  if (!frame) return;
-
-  try {
-    const res = await fetch('/recognize_face', {
-      method: 'POST',
-      headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({ image_data: frame })
-    });
-    if (!res.ok) return;
-    const data = await res.json();
-    const badge = document.getElementById('user-badge');
-
-    if (data.status === 'matched' && data.name) {
-      recognizedUserName = data.name;
-      if (badge) {
-        badge.innerHTML = `<span style="color:#4ade80; font-weight:600;">👤 ${data.name} (Verified)</span>`;
-        badge.style.borderColor = 'rgba(74,222,128,0.5)';
-        badge.style.boxShadow = '0 0 8px rgba(74,222,128,0.2)';
-      }
-      
-      // Automatic recognition greeting on startup / restart
-      if (!hasGreetedUser) {
-        hasGreetedUser = true;
-        const greetingText = `Hi ${data.name}! Good to see you. I am Z.O.E, live through your 3D avatar. How can I help you today?`;
-        appendMsg('poly', greetingText);
-        speakText(greetingText);
-      }
-    } else if (data.status === 'face_detected') {
-      if (badge && !recognizedUserName) {
-        badge.innerHTML = `<span style="color:#fbbf24;">👤 Face Detected</span>`;
-        badge.style.borderColor = 'rgba(251,191,36,0.3)';
-      }
-    } else if (data.status === 'unmatched') {
-      if (badge && !recognizedUserName) {
-        badge.innerHTML = `<span style="color:#f87171;">👤 Guest Face</span>`;
-        badge.style.borderColor = 'rgba(248,113,113,0.3)';
-      }
-    } else {
-      if (badge && !recognizedUserName) {
-        badge.innerHTML = `<span style="color:var(--muted);">👤 Scanning…</span>`;
-        badge.style.borderColor = 'var(--border)';
-      }
-    }
-  } catch(e) {
-    // Silent background monitoring
-  }
-}
-
-function startFaceMonitoring() {
-  if (faceMonitoringInterval) clearInterval(faceMonitoringInterval);
-  setTimeout(checkWebcamFace, 1200);
-  faceMonitoringInterval = setInterval(checkWebcamFace, 2500);
 }
 
 // ── Audio Analysis & WebGL 2D Puppet Warp ───────────────
@@ -1313,7 +1211,6 @@ function saveSelectedModel() {
   }
 }
 
-initWebcam();
 initAvatarVideo();
 setTimeout(initWebRTC, 500);
 
@@ -1381,11 +1278,9 @@ async function initWebRTC() {
         portraitVideo.play().catch(e => console.log("WebRTC video play:", e));
       }
       const audioEl = document.getElementById('webrtc-audio');
-      if (audioEl && audioEl.srcObject !== stream) {
-        audioEl.srcObject = stream;
-        audioEl.muted = false;
-        audioEl.volume = 1.0;
-        audioEl.play().catch(e => console.log("WebRTC audio play:", e));
+      if (audioEl) {
+        audioEl.srcObject = null;
+        audioEl.muted = true;
       }
       portraitVideo.style.opacity = '1';
       window.isWebRTCConnected = true;
@@ -1412,17 +1307,22 @@ async function initWebRTC() {
     await rtcPeerConnection.setLocalDescription(offer);
     
     await new Promise((resolve) => {
-        if (rtcPeerConnection.iceGatheringState === 'complete') resolve();
-        else {
-            const checkState = () => {
-                if (rtcPeerConnection.iceGatheringState === 'complete') {
-                    rtcPeerConnection.removeEventListener('icegatheringstatechange', checkState);
-                    resolve();
-                }
-            };
-            rtcPeerConnection.addEventListener('icegatheringstatechange', checkState);
-            setTimeout(() => { rtcPeerConnection.removeEventListener('icegatheringstatechange', checkState); resolve(); }, 1500);
+        if (rtcPeerConnection.iceGatheringState === 'complete') {
+            resolve();
+            return;
         }
+        const checkState = () => {
+            if (rtcPeerConnection.iceGatheringState === 'complete') {
+                rtcPeerConnection.removeEventListener('icegatheringstatechange', checkState);
+                resolve();
+            }
+        };
+        rtcPeerConnection.addEventListener('icegatheringstatechange', checkState);
+        // Fast local ICE: resolve immediately once host candidates are present (avoid STUN stalls)
+        setTimeout(() => {
+            rtcPeerConnection.removeEventListener('icegatheringstatechange', checkState);
+            resolve();
+        }, 120);
     });
 
     const response = await fetch(`${window.webrtcServerUrl}/offer`, {

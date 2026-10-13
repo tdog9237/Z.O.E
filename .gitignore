@@ -7,9 +7,18 @@ venv/
 # Personal data - never commit your face or name to GitHub
 data/registered_face.png
 data/registered_name.txt
+chat_memory/
+brain_engine/chat_memory/
 
 # Secrets
 .env
+
+# Large model weights and checkpoints
+models/
+*.pt
+*.gguf
+*.bin
+*.wav
 
 # Editors / OS
 .vscode/
@@ -17,3 +26,11 @@ data/registered_name.txt
 .DS_Store
 Thumbs.db
 *.log
+*.original
+
+# Diagnostic benchmarks
+benchmark_*.py
+profile_*.py
+test_*_context.py
+test_*_server.py
+test_*_sentence.py

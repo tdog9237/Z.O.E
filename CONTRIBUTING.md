@@ -70,10 +70,10 @@ Every test must pass (`OK`) before you open a Pull Request.
 - Timer or reminder ("remind me in 5 minutes")
 - Revision quiz on a topic from your course
 - Unit converter for more units (kg ↔ lb, £ ↔ €)
-- Extend Project ORIS: cancel an order, list products under a price, opening hours by day
+- Real-time public API skills: currency exchange, GitHub repo stats, NASA ISS tracking
 - Dice roller / random name picker
 - Daily motivational quote
-- Word definitions or spelling checker
+- Word definitions or dictionary lookup
 
 ## 6. Before you open a Pull Request – checklist
 

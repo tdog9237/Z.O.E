@@ -1,30 +1,33 @@
 @echo off
-title Z.O.E - Wilsonian RG Braid 1.01B MoE Multimodal AI Companion
+title Z.O.E - Multimodal AI Companion (Student API Capstone Edition)
 color 0B
-cd /d "d:\Antigravity\zoe-ai"
+cd /d "%~dp0"
 
 echo ======================================================================
-echo           Z.O.E MULTIMODAL AI COMPANION (100%% LOCAL)
+echo           Z.O.E MULTIMODAL AI COMPANION (100%% ON-DEVICE)
 echo ======================================================================
-echo   Architecture:  Continuous Wilsonian Neural RG Braid 1.01B MoE
-echo   Checkpoint:    best_model_v37_apex_moe.pt (8-Expert Sparse MoE)
+echo   Engine:        Continuous Wilsonian Neural RG Braid Dense Apex
 echo   Context:       4,096 Tokens (YaRN RoPE)
-echo   Hardware VRAM: ~75%% Allocation on RTX 5070 Ti (8.84 GB / 11.94 GB)
-echo   Features:      CUDA Faster-Whisper + FAISS GPU Vector Memory + Edge-TTS
+echo   Hardware:      cuBLAS Tensor Cores + FAISS Semantic Vector Memory
+echo   Student Mode:  Modular API Skills Engine (skills/)
 echo   Web Interface: http://localhost:5001/
 echo ======================================================================
 echo.
 
-set PYTHON="D:\Antigravity\Polymath\.venv\Scripts\python.exe"
-
-if not exist %PYTHON% (
-    echo [ERROR] Python environment not found at %PYTHON%
-    pause
-    exit /b 1
+:: Detect Python environment
+set PYTHON=""
+if exist "%~dp0.venv\Scripts\python.exe" (
+    set PYTHON="%~dp0.venv\Scripts\python.exe"
+) else if exist "D:\Antigravity\Polymath\.venv\Scripts\python.exe" (
+    set PYTHON="D:\Antigravity\Polymath\.venv\Scripts\python.exe"
+) else (
+    set PYTHON="python"
 )
 
+echo [INFO] Using Python: %PYTHON%
+
 echo [1/2] Opening Z.O.E Web Interface...
-start "Z.O.E Browser" cmd /c "timeout /t 4 >nul & start http://localhost:5001/"
+start "Z.O.E Browser" cmd /c "timeout /t 3 >nul & start http://localhost:5001/"
 
 echo [2/2] Starting Z.O.E Multimodal Server...
 %PYTHON% zoe_server.py

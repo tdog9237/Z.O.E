@@ -55,8 +55,8 @@ git commit -m "Add joke skill with trigger words"
 ```
 
 Good commit messages say **what** changed:
-- ✅ `Add order cancellation to ORIS skill`
-- ✅ `Fix crash when user types an empty number`
+- ✅ `Add real-time currency exchange rates API skill`
+- ✅ `Fix crash when API response returns empty payload`
 - ❌ `stuff`  ❌ `update`  ❌ `asdf`
 
 ### 4. Push your branch to GitHub
