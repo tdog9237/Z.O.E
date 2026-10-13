@@ -36,7 +36,7 @@
 
     /* Avatar */
     #avatar-panel {
-      width: 180px;
+      width: 360px;
       background: var(--surface2);
       border-right: 1px solid var(--border);
       display: flex;
@@ -46,21 +46,21 @@
       overflow-y: auto;
       position: relative;
       flex-shrink: 0;
-      padding: 10px 8px;
+      padding: 15px;
     }
     #avatar-panel::-webkit-scrollbar{width:3px;}
     #avatar-panel::-webkit-scrollbar-thumb{background:var(--border);border-radius:4px;}
-    #three-canvas { border-radius:12px; }
+    #three-canvas { border-radius:16px; }
     #poly-state {
-      font-size:10px;color:var(--accent2);letter-spacing:1.5px;
+      font-size:11px;color:var(--accent2);letter-spacing:2px;
       text-transform:uppercase;font-weight:500;text-align:center;
     }
     .orbit-ring {
       position:absolute; border-radius:50%; border:1px solid rgba(124,106,247,0.08);
       pointer-events:none; animation:spin linear infinite;
     }
-    .orbit-ring:nth-child(1){width:160px;height:160px;top:50%;left:50%;transform:translate(-50%,-50%);animation-duration:25s;}
-    .orbit-ring:nth-child(2){width:130px;height:130px;top:50%;left:50%;transform:translate(-50%,-50%);animation-duration:18s;animation-direction:reverse;}
+    .orbit-ring:nth-child(1){width:300px;height:300px;top:50%;left:50%;transform:translate(-50%,-50%);animation-duration:25s;}
+    .orbit-ring:nth-child(2){width:240px;height:240px;top:50%;left:50%;transform:translate(-50%,-50%);animation-duration:18s;animation-direction:reverse;}
     @keyframes spin{to{transform:translate(-50%,-50%) rotate(360deg)}}
     @keyframes spin-loader{to{transform:rotate(360deg)}}
 
@@ -129,9 +129,9 @@
 <body>
 
 <header>
-  <div class="header-info" style="display:flex; align-items:center; width:165px;">
-    <div style="width: 165px; height: 38px; border-radius: 10px; background: linear-gradient(135deg, rgba(138,43,226,0.35), rgba(0,229,255,0.25)); border: 1.5px solid var(--accent); display: flex; align-items: center; justify-content: center; box-shadow: 0 0 12px var(--glow);">
-      <span style="font-family: 'Inter', system-ui, sans-serif; font-weight: 900; font-size: 18px; background: linear-gradient(135deg, #00E5FF, #B388FF); -webkit-background-clip: text; -webkit-text-fill-color: transparent; filter: drop-shadow(0 0 8px rgba(0,229,255,0.7)); letter-spacing: 3px;">Z.O.E</span>
+  <div class="header-info" style="display:flex; align-items:center; width:330px;">
+    <div style="width: 330px; height: 42px; border-radius: 12px; background: linear-gradient(135deg, rgba(138,43,226,0.35), rgba(0,229,255,0.25)); border: 1.5px solid var(--accent); display: flex; align-items: center; justify-content: center; box-shadow: 0 0 14px var(--glow);">
+      <span style="font-family: 'Inter', system-ui, sans-serif; font-weight: 900; font-size: 22px; background: linear-gradient(135deg, #00E5FF, #B388FF); -webkit-background-clip: text; -webkit-text-fill-color: transparent; filter: drop-shadow(0 0 8px rgba(0,229,255,0.7)); letter-spacing: 4px;">Z.O.E</span>
     </div>
   </div>
   <div id="engine-badge" style="margin-left:auto; margin-right:15px; padding:6px 14px; border-radius:20px; font-size:12px; font-weight:600; background:rgba(138,43,226,0.18); border:1.5px solid rgba(179,136,255,0.45); color:#d8b4fe; display:flex; align-items:center; gap:8px; box-shadow:0 0 12px rgba(138,43,226,0.25);">
@@ -163,19 +163,19 @@
 
   <!-- 3D Avatar -->
   <div id="avatar-panel">
-    <div id="poly-state" style="margin-top:6px;">Dormant</div>
+    <div id="poly-state" style="margin-top:10px;">Dormant</div>
     
     <!-- Z.O.E Holographic Portrait -->
-    <div id="portrait-container" style="position:relative; width:165px; height:290px; max-height:calc(100vh - 120px); border-radius:14px; overflow:hidden; border:2px solid var(--border); margin-top:10px; box-shadow:0 0 14px var(--glow); background:#000; display:flex; align-items:center; justify-content:center; flex-shrink:0;">
-      <div id="video-loading-placeholder" style="position:absolute; inset:0; display:flex; flex-direction:column; align-items:center; justify-content:center; background:#07070a; z-index:2; color:var(--muted); font-size:10px; font-weight:500; letter-spacing:1px; text-align:center;">
-        <div class="loading-spinner" style="width:20px; height:20px; border:2px solid rgba(138,43,226,0.1); border-top-color:var(--accent); border-radius:50%; animation:spin-loader 1s linear infinite; margin-bottom:8px;"></div>
+    <div id="portrait-container" style="position:relative; width:330px; height:580px; max-height:calc(100vh - 120px); border-radius:16px; overflow:hidden; border:2px solid var(--border); margin-top:14px; box-shadow:0 0 16px var(--glow); background:#000; display:flex; align-items:center; justify-content:center; flex-shrink:0;">
+      <div id="video-loading-placeholder" style="position:absolute; inset:0; display:flex; flex-direction:column; align-items:center; justify-content:center; background:#07070a; z-index:2; color:var(--muted); font-size:11px; font-weight:500; letter-spacing:1px; text-align:center;">
+        <div class="loading-spinner" style="width:24px; height:24px; border:2px solid rgba(138,43,226,0.1); border-top-color:var(--accent); border-radius:50%; animation:spin-loader 1s linear infinite; margin-bottom:10px;"></div>
         Loading Z.O.E...
       </div>
       <video id="portrait-video" autoplay playsinline
-             style="position:absolute; inset:0; width:100%; height:100%; object-fit:cover; border-radius:14px; z-index:3; opacity:1; transition:opacity 0.3s ease;"></video>
+             style="position:absolute; inset:0; width:100%; height:100%; object-fit:cover; border-radius:16px; z-index:3; opacity:1; transition:opacity 0.3s ease;"></video>
       <audio id="webrtc-audio" autoplay style="display:none;"></audio>
     </div>
-    <div style="font-size:9px; color:var(--muted); margin-top:6px; letter-spacing:1px;">Z.O.E LIVE AVATAR</div>
+    <div style="font-size:10px; color:var(--muted); margin-top:8px; letter-spacing:1px;">Z.O.E LIVE AVATAR</div>
   </div>
 
   <!-- Chat -->
