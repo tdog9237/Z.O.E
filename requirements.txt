@@ -1,7 +1,22 @@
-flask>=3.0
-flask-cors>=4.0
-requests>=2.31
-python-dotenv>=1.0
-numpy>=1.26
-opencv-python-headless>=4.9,<5
-edge-tts>=6.1
+# ==============================================================================
+# Z.O.E — Multimodal AI Companion (Student API Capstone Edition)
+# ==============================================================================
+
+# Core Web Application Server & Cross-Origin Resource Sharing
+flask>=3.0.0
+flask-cors>=4.0.0
+
+# API Extensions & HTTP Networking for Student Skills
+requests>=2.31.0
+python-dotenv>=1.0.0
+numpy>=1.26.0
+
+# Audio & Speech Synthesis (Multi-Platform Local & Cloud TTS)
+edge-tts>=6.1.0
+pyttsx3>=2.90.0
+
+# Automated Testing Framework (Run: pytest test_skills.py)
+pytest>=8.0.0
+
+# Neural Engine / PyTorch (Optional for running Wilsonian RG Braid locally)
+torch>=2.2.0

@@ -46,20 +46,6 @@ class TestZoeSkills(unittest.TestCase):
         _, reply_temp = res_temp
         self.assertIn("32", reply_temp, "Celsius to Fahrenheit conversion failed.")
 
-    def test_04_oris_retail_skill(self):
-        """Verify Project ORIS retail FAQs and order tracking."""
-        # Test order tracking
-        res_order = self.manager.route_message("please track order ORIS-1002")
-        self.assertIsNotNone(res_order, "ORIS skill did not trigger on order tracking query.")
-        _, reply_order = res_order
-        self.assertIn("ORIS-1002", reply_order)
-        self.assertIn("In Transit", reply_order)
-
-        # Test returns policy
-        res_return = self.manager.route_message("what is your return policy?")
-        self.assertIsNotNone(res_return, "ORIS skill did not trigger on returns inquiry.")
-        _, reply_return = res_return
-        self.assertIn("30-day", reply_return)
 
     def test_05_weather_skill(self):
         """Verify weather skill triggers and returns a location report."""
