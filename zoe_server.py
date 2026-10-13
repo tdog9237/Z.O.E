@@ -281,7 +281,7 @@ def reset():
     return jsonify({"status": "reset", "message": "Conversation history cleared."})
 
 
-def warm_up_wilsonian():
+def warm_up_services():
     try:
         from zoe_wilsonian_brain import ZoeWilsonianBrain
         print("[Z.O.E Server] Loading Wilsonian RG Braid Dense Apex Brain into GPU VRAM (100% On-Device GPU)...")
@@ -291,6 +291,13 @@ def warm_up_wilsonian():
     except Exception as e:
         print(f"[Z.O.E Server] Notice loading Wilsonian Brain: {e}")
 
+    try:
+        from stream_to_webrtc import get_kokoro_pipeline
+        print("[Z.O.E Server] Pre-loading Kokoro Neural Voice into GPU VRAM...")
+        get_kokoro_pipeline()
+    except Exception as e:
+        print(f"[Z.O.E Server] Notice pre-loading TTS: {e}")
+
 
 if __name__ == "__main__":
     print("==========================================================")
@@ -299,5 +306,5 @@ if __name__ == "__main__":
     print("  Context: 4,096 Tokens (YaRN RoPE) | Memory: FAISS GPU")
     print(f"  Web Interface: http://localhost:{os.environ.get('ZOE_PORT', 5001)}")
     print("==========================================================")
-    warm_up_wilsonian()
+    warm_up_services()
     app.run(host="0.0.0.0", port=int(os.environ.get("ZOE_PORT", 5001)), debug=False, use_reloader=False)
