@@ -22,7 +22,7 @@ ln -sfn "$AVTR_DIR" "$AVTR_RUNTIME"
 
 cd "$AVTR_DIR"
 pixi install
-python scripts/download_artifacts.py --workers 8
+pixi run python scripts/download_artifacts.py --workers 8
 pixi run build-trt-engines
 
 mkdir -p "$AVTR_DIR/artifacts/main/avatars_artifacts/reference_frames"
