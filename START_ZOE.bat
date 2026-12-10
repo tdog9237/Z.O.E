@@ -1,5 +1,5 @@
 @echo off
-title Z.O.E - Multimodal AI Companion (Student API Capstone Edition)
+title Z.O.E - Multimodal AI Companion (Wilsonian RG Braid + AVTR-1)
 color 0B
 cd /d "%~dp0"
 
@@ -7,10 +7,10 @@ echo ======================================================================
 echo           Z.O.E MULTIMODAL AI COMPANION (100%% ON-DEVICE)
 echo ======================================================================
 echo   Engine:        Continuous Wilsonian Neural RG Braid Dense Apex
-echo   Context:       4,096 Tokens (YaRN RoPE)
+echo   Checkpoint:    best_model_v37_apex.pt (1.48 GB, 4,096 Tokens YaRN)
 echo   Hardware:      cuBLAS Tensor Cores + FAISS Semantic Vector Memory
-echo   Student Mode:  Modular API Skills Engine (skills/)
-echo   Web Interface: http://localhost:5001/
+echo   Avatar:        AVTR-1 Neural Flow Streamer (WSL2 WebRTC)
+echo   Web Interface: http://127.0.0.1:5001/
 echo ======================================================================
 echo.
 
@@ -26,10 +26,20 @@ if exist "%~dp0.venv\Scripts\python.exe" (
 
 echo [INFO] Using Python: %PYTHON%
 
-echo [1/2] Opening Z.O.E Web Interface...
-start "Z.O.E Browser" cmd /c "timeout /t 3 >nul & start http://localhost:5001/"
+echo [1/3] Checking AVTR-1 Neural Avatar Streamer in WSL2...
+powershell.exe -NoProfile -Command "try { $c = New-Object System.Net.Sockets.TcpClient('127.0.0.1', 7860); $c.Close(); exit 0 } catch { exit 1 }"
+if %ERRORLEVEL% EQU 0 (
+    echo   [OK] AVTR-1 is already running on port 7860.
+) else (
+    echo   [..] Starting AVTR-1 Neural Streamer in WSL2...
+    wsl.exe -d Ubuntu -u root bash -c "mkdir -p /root/projects/avtr-1/artifacts/main/avatars_artifacts/reference_frames && cp /mnt/d/Antigravity/zoe-ai/assets/avtr1/maria.png /root/projects/avtr-1/artifacts/main/avatars_artifacts/reference_frames/maria.png"
+    start "AVTR-1 Neural Streamer" powershell.exe -NoExit -Command "wsl.exe -d Ubuntu -u root bash -c 'cd /root/projects/avtr-1; export STREAMER_HOST=0.0.0.0; /root/.pixi/bin/pixi run interactive-demo'"
+)
 
-echo [2/2] Starting Z.O.E Multimodal Server...
+echo [2/3] Opening Z.O.E Web Interface...
+start "Z.O.E Browser" cmd /c "timeout /t 5 >nul & start http://127.0.0.1:5001/"
+
+echo [3/3] Starting Z.O.E Wilsonian RG Braid Brain Server...
 %PYTHON% zoe_server.py
 
 pause
