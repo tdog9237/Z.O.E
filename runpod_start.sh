@@ -38,5 +38,6 @@ python download_zoe_model.py
 export ZOE_BRAIN_USE_NVIDIA=1
 export ZOE_USE_NATIVE_MODEL=1
 export ZOE_DISABLE_GROQ_FAST=1
+export ZOE_VOICE=en-AU-NatashaNeural
 export ZOE_PORT=5001
 exec python zoe_server.py
