@@ -19,7 +19,7 @@ using **GitFlow**, so your tutor can follow your progress on GitHub.
 | **WSL** (Windows Subsystem for Linux) | A way to run Linux (Ubuntu) inside Windows | Z.O.E's install and start scripts are Linux scripts |
 | **Git** | A tool that saves snapshots ("commits") of your code and shares them | You use it to send your work to GitHub |
 | **GitHub account** | A website that stores Git projects online | Your tutor reviews your branches and Pull Requests here |
-| **Ollama** | A free program that runs AI models on your own computer | It runs Z.O.E's "brain" – the install script sets it up for you |
+| **PyTorch & CUDA** | GPU-accelerated deep learning runtime | Runs Z.O.E's on-device Wilsonian Neural RG Braid Brain on Tensor Cores |
 | **Chrome or Edge** | Web browser | Z.O.E's screen is a web page; these browsers support the microphone and voice |
 
 About 8 GB of RAM and 6 GB of free disk space is recommended. A dedicated graphics card is **highly recommended** (or required) for running the local AI model smoothly.
@@ -68,10 +68,12 @@ bash install.sh
 
 This script:
 1. installs Python and other basic tools,
-2. installs **Ollama** and downloads Z.O.E's small, fast AI model (a few GB – be patient),
+2. downloads the public Zoe V2 checkpoint (`best_model_v56_frontier_4096.pt`) from [Hugging Face](https://huggingface.co/Tdog123/zoe-v2),
 3. creates a **virtual environment** (`.venv`) – a private folder of Python libraries just for this project,
 4. downloads the **WebRTC photorealistic avatar streaming engine** (`avtr-1`),
 5. runs the automated tests to check everything works.
+
+The model download is large and requires an internet connection, but no Hugging Face login or API key.
 
 You should finish with `OK` from the tests and **"All done!"**.
 
@@ -105,9 +107,9 @@ You type/speak ──► zoe_server.py ──► SkillManager checks every skill
                                         │
                      a skill matches? ──┤── yes ─► the skill answers
                                         │
-                                        └── no ──► the local AI model (Ollama) answers
+                                        └── no ──► Wilsonian Continuous Neural RG Braid Brain answers (GPU)
                                                    ▼
-                              reply shown in chat + photorealistic 3D avatar streamed via WebRTC
+                               reply shown in chat + photorealistic 3D avatar streamed via WebRTC
 ```
 
 | File / folder | What it does |
