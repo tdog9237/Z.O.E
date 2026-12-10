@@ -75,6 +75,20 @@ This script:
 
 The model download is large and requires an internet connection, but no Hugging Face login or API key.
 
+## Optional – Run Z.O.E in RunPod
+
+The repository includes `START_ZOE_CLOUD.bat` for the configured RunPod pod.
+Set `RUNPOD_API_KEY` in PowerShell, then run:
+
+```powershell
+.\START_ZOE_CLOUD.bat
+.\START_ZOE_CLOUD.bat stop
+.\START_ZOE_CLOUD.bat status
+```
+
+`start` resumes the GPU pod and opens Zoe in an app window; `stop` closes that
+window and stops the pod so GPU credits are not consumed while Zoe is inactive.
+
 You should finish with `OK` from the tests and **"All done!"**.
 
 ## Step 4 – Start Z.O.E
