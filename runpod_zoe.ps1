@@ -5,7 +5,7 @@ param(
 )
 
 $ErrorActionPreference = "Stop"
-$podId = "3p79we8j6yvatb"
+$podId = "kxebqco8uyn40k"
 $apiUrl = "https://api.runpod.io/graphql"
 $browserPidFile = Join-Path $PSScriptRoot ".zoe_runpod_browser.pid"
 $watchdogPidFile = Join-Path $PSScriptRoot ".zoe_runpod_watchdog.pid"
