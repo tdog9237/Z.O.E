@@ -22,6 +22,10 @@ ln -sfn "$AVTR_DIR" "$AVTR_RUNTIME"
 
 cd "$AVTR_DIR"
 pixi install
+
+# Authenticate to Hugging Face (gated repo access)
+export HF_TOKEN="YC7N8-G7WR6-9WR4H-6Y2W4-KBT6X"
+
 pixi run python scripts/download_artifacts.py --workers 8
 pixi run build-trt-engines
 
