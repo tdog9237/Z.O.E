@@ -142,6 +142,36 @@ You type/speak ──► zoe_server.py ──► SkillManager checks every skill
 
 ---
 
+## RunPod Cloud Deployment (Experimental)
+
+Z.O.E can run on cloud GPU via **RunPod** for testing with AVTR-1 avatar streaming.
+
+**Current Status:**
+- Bootstrap script (`runpod_start.sh`) is ready with Hugging Face authentication.
+- RTX 4090 and A100 GPUs are available on secure/on-demand pricing (~$1–2/hour).
+- **Known Issue:** RunPod's default PyTorch image does not auto-execute the bootstrap script. 
+
+**Workaround (Manual):**
+1. Launch a pod on RunPod using the standard PyTorch image.
+2. SSH into the pod or use Jupyter terminal.
+3. Run:
+   ```bash
+   cd /workspace/zoe-ai && bash runpod_start.sh
+   ```
+4. Wait 5–10 minutes for AVTR-1 artifacts, TensorRT engines, and Zoe to initialize.
+5. Access Zoe at `https://<pod-id>-5001.proxy.runpod.net`.
+
+**To-Do:**
+- Build and push `Dockerfile.runpod` to Docker Hub or GHCR for automatic bootstrap.
+- Update `runpod_zoe.ps1` to use the custom image.
+
+**Desktop Controls (Windows):**
+- `START_ZOE_CLOUD.bat` starts the pod and opens Zoe in your browser.
+- `STOP_ZOE_CLOUD.bat` stops the pod (storage retained, GPU charges stop).
+- One-hour session timeout prevents accidental overcharges.
+
+---
+
 ## Your project
 
 1. Read **[GITFLOW_GUIDE.md](GITFLOW_GUIDE.md)** – how to use branches so your tutor can see your progress.
