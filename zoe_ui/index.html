@@ -716,10 +716,10 @@
     <select id="av-sync-select" onchange="onAvSyncChanged(this.value)"
       title="Fine-tune Avatar Lip-Sync Delay for Live WebRTC Stream"
       style="background:#171720; color:#f8fafc; border:1px solid rgba(0,229,255,0.38); border-radius:8px; padding:6px 8px; font-family:'Inter',sans-serif; font-size:12px; font-weight:500; cursor:pointer; outline:none; margin-right:10px;">
-      <option value="0">🎬 Sync: Raw 0ms (Zero Delay)</option>
+      <option value="0" selected>⚡ Sync: Auto-Sync (0ms Locked - Recommended)</option>
       <option value="1">🎬 Sync: Ultra-Tight (40ms)</option>
       <option value="2">🎬 Sync: Low (80ms)</option>
-      <option value="3" selected>🎬 Sync: Balanced (120ms - Recommended)</option>
+      <option value="3">🎬 Sync: Balanced (120ms)</option>
       <option value="4">🎬 Sync: Standard (160ms)</option>
       <option value="5">🎬 Sync: Headset / USB (200ms)</option>
       <option value="6">🎬 Sync: TONGVEO USB (240ms)</option>
@@ -1542,7 +1542,7 @@
     async function onAvSyncChanged(delayFrames) {
       const n = parseInt(delayFrames, 10);
       if (isNaN(n)) return;
-      localStorage.setItem('zoe_av_sync_tongveo_v3', String(n));
+      localStorage.setItem('zoe_av_sync_v4', String(n));
       const sel = document.getElementById('av-sync-select');
       if (sel && sel.value !== String(n)) sel.value = String(n);
       try {
@@ -1564,7 +1564,7 @@
       const savedMode = localStorage.getItem('zoe_avatar_mode_v3') || 'webrtc';
       const modeSel = document.getElementById('avatar-mode-select');
       if (modeSel) modeSel.value = savedMode;
-      const savedSync = localStorage.getItem('zoe_av_sync_tongveo_v3') || '3';
+      const savedSync = localStorage.getItem('zoe_av_sync_v4') || '0';
       const syncSel = document.getElementById('av-sync-select');
       if (syncSel) syncSel.value = savedSync;
       setTimeout(() => {
