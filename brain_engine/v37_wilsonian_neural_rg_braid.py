@@ -40,6 +40,23 @@ class CausalFlashAttention(nn.Module):
         nn.init.normal_(self.out_proj.weight, std=0.02 / math.sqrt(2 * n_layers))
         self.dropout = dropout
 
+    def forward_cached(self, x, layer_idx, kv_cache, start_pos):
+        """Incremental KV-cached causal self-attention matching forward() exactly."""
+        B, L, D = x.shape
+        qkv = self.qkv_proj(x).view(B, L, 3, self.nhead, self.head_dim).permute(2, 0, 3, 1, 4)
+        q, k, v = qkv[0], qkv[1], qkv[2]
+        kv_cache.k_caches[layer_idx][:, :, start_pos:start_pos + L, :] = k
+        kv_cache.v_caches[layer_idx][:, :, start_pos:start_pos + L, :] = v
+        k_all = kv_cache.k_caches[layer_idx][:, :, :start_pos + L, :]
+        v_all = kv_cache.v_caches[layer_idx][:, :, :start_pos + L, :]
+        out = F.scaled_dot_product_attention(
+            q, k_all, v_all,
+            is_causal=(start_pos == 0 and L > 1),
+            dropout_p=0.0,
+        )
+        out = out.transpose(1, 2).contiguous().view(B, L, D)
+        return self.out_proj(out)
+
     def forward(self, x):
         B, L, D = x.shape
         qkv = self.qkv_proj(x).view(B, L, 3, self.nhead, self.head_dim).permute(2, 0, 3, 1, 4)
@@ -69,7 +86,9 @@ class ContinuousWilsonianRGCoarseGrainer(nn.Module):
 
     def forward(self, x):
         B, L, D = x.shape
-        x_fft = torch.fft.rfft(x, dim=-1, norm="ortho")
+        orig_dtype = x.dtype
+        x_fp32 = x.float()
+        x_fft = torch.fft.rfft(x_fp32, dim=-1, norm="ortho")
         if not self.training:
             if not hasattr(self, '_fused_filter') or self._fused_filter is None or self._fused_filter.device != x.device:
                 n_freq = x_fft.shape[-1]
@@ -78,8 +97,8 @@ class ContinuousWilsonianRGCoarseGrainer(nn.Module):
                 uv_filter = torch.sigmoid((idx - cutoff) * 10.0).unsqueeze(0).unsqueeze(0)
                 ir_filter = 1.0 - uv_filter
                 gamma = torch.sigmoid(self.uv_scale) * 0.2
-                self._fused_filter = (ir_filter + gamma * uv_filter).detach()
-            x_filtered = torch.fft.irfft(x_fft * self._fused_filter, n=D, dim=-1, norm="ortho")
+                self._fused_filter = (ir_filter + gamma * uv_filter).detach().float()
+            x_filtered = torch.fft.irfft(x_fft * self._fused_filter, n=D, dim=-1, norm="ortho").to(orig_dtype)
             return self.proj(x_filtered)
 
         cutoff = torch.sigmoid(self.cutoff_param)
@@ -88,7 +107,7 @@ class ContinuousWilsonianRGCoarseGrainer(nn.Module):
         uv_filter = torch.sigmoid((idx - cutoff) * 10.0).unsqueeze(0).unsqueeze(0)
         ir_filter = 1.0 - uv_filter
         gamma = torch.sigmoid(self.uv_scale) * 0.2
-        x_filtered = torch.fft.irfft(x_fft * (ir_filter + gamma * uv_filter), n=D, dim=-1, norm="ortho")
+        x_filtered = torch.fft.irfft(x_fft * (ir_filter + gamma * uv_filter), n=D, dim=-1, norm="ortho").to(orig_dtype)
         return self.proj(x_filtered)
 
 
@@ -184,6 +203,15 @@ class V37WilsonianNeuralRGBraidBlock(nn.Module):
         self.norm2 = nn.LayerNorm(d_model)
         self.swiglu = SwiGLU(d_model, dim_feedforward, n_layers=n_layers)
 
+    def forward_cached(self, x, layer_idx, kv_cache, start_pos):
+        """Incremental KV-cached block forward matching forward() identically."""
+        x = x + self.rg_coarse_grainer(self.norm_rg(x))
+        x = x + self.disentangler(self.norm_disentangle(x))
+        x = x + self.braid_gen(self.norm_braid(x))
+        x = x + self.attn.forward_cached(self.norm1(x), layer_idx, kv_cache, start_pos)
+        x = x + self.swiglu(self.norm2(x))
+        return x
+
     def forward(self, x):
         x = x + self.rg_coarse_grainer(self.norm_rg(x))
         x = x + self.disentangler(self.norm_disentangle(x))
@@ -226,6 +254,28 @@ class V37WilsonianNeuralRGBraidTitanLM(nn.Module):
         self.head = nn.Linear(d_model, vocab_size, bias=False)
         self.tok_emb.weight = self.head.weight
 
+    def forward_cached(self, input_ids, kv_cache):
+        """Incremental KV-cached forward pass returning next-token logits ``(B, 1, vocab)``."""
+        if input_ids.dim() == 1:
+            input_ids = input_ids.unsqueeze(0)
+        elif input_ids.dim() > 2:
+            input_ids = input_ids.squeeze()
+            if input_ids.dim() == 1:
+                input_ids = input_ids.unsqueeze(0)
+        B, L = input_ids.shape
+        device = input_ids.device
+        start_pos = kv_cache.curr_pos
+
+        positions = torch.arange(start_pos, start_pos + L, device=device).unsqueeze(0)
+        h = self.drop(self.tok_emb(input_ids) + self.pos_emb(positions))
+
+        for layer_idx, layer in enumerate(self.layers):
+            h = layer.forward_cached(h, layer_idx, kv_cache, start_pos)
+
+        kv_cache.curr_pos = start_pos + L
+        h_last = self.norm_f(h[:, -1:, :])
+        return self.head(h_last)
+
     def forward(self, input_ids, last_token_only=False):
         if input_ids.dim() == 1:
             input_ids = input_ids.unsqueeze(0)
@@ -252,32 +302,10 @@ class V37WilsonianNeuralRGBraidTitanLM(nn.Module):
         return logits
 
     def fuse_operators(self, amp_dtype=None):
-        """
-        Fuses continuous Wilsonian FFT cutoffs, Artin Braid group rotations,
-        MERA disentanglers, and SwiGLU gates into direct cuBLAS Tensor Core GEMMs.
-        Accelerates autoregressive decode by 15x-20x with zero mathematical distortion.
-        """
-        device = next(self.parameters()).device
-        if amp_dtype is None:
-            amp_dtype = torch.bfloat16 if (torch.cuda.is_available() and torch.cuda.is_bf16_supported()) else torch.float16
-        I = torch.eye(self.d_model, device=device, dtype=torch.float32).unsqueeze(0)
-
-        for layer in self.layers:
-            with torch.no_grad():
-                M_rg = layer.rg_coarse_grainer(I).squeeze(0).detach().to(amp_dtype)
-                layer.register_buffer("_M_rg", M_rg)
-
-                M_braid = layer.braid_gen(I).squeeze(0).detach().to(amp_dtype)
-                layer.register_buffer("_M_braid", M_braid)
-
-                w_uw = torch.cat([layer.disentangler.u_proj.weight, layer.disentangler.w_proj.weight], dim=0).to(amp_dtype)
-                layer.register_buffer("_w_uw", w_uw)
-
-                w_12 = torch.cat([layer.swiglu.w1.weight, layer.swiglu.w2.weight], dim=0).to(amp_dtype)
-                layer.register_buffer("_w_12", w_12)
-
-        self.amp_dtype = amp_dtype
-        self.to(amp_dtype)
+        """Ensures all layers are aligned to the target precision without memory inflation."""
+        if amp_dtype is not None:
+            self.amp_dtype = amp_dtype
+            self.to(amp_dtype)
         self.eval()
         return self
 

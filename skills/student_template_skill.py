@@ -4,12 +4,14 @@ Student Skill Template for Z.O.E.
 
 STUDENT INSTRUCTIONS:
 --------------------
-1. Create your feature branch using GitFlow:
-      git checkout -b feature/<your-name>-<capability-name> develop
-      (Example: git checkout -b feature/alex-todo-manager develop)
+1. Create your feature branch off main:
+      git checkout main
+      git pull
+      git checkout -b feature/<your-name>-<capability-name>
+      (Example: git checkout -b feature/alex-todo-manager)
 
 2. Copy this template file to a new file in the skills/ folder:
-      cp skills/student_template_skill.py skills/my_new_skill.py
+      copy skills/student_template_skill.py skills/my_new_skill.py
 
 3. Rename the class (e.g. MyNewSkill), fill in your metadata:
       - name: A descriptive title for your capability
@@ -20,10 +22,12 @@ STUDENT INSTRUCTIONS:
 
 4. Implement your logic in can_handle() and execute().
 
-5. Test your new skill by running:
-      python3 test_skills.py
+5. Hot-reload and test your new skill with Z.O.E:
+      Invoke-RestMethod -Method Post -Uri http://localhost:5000/api/skills/reload
+      docker exec zoe-brain-core python3 test_skills.py
 
-6. Commit your changes, push to GitHub, and open a Pull Request into develop!
+6. Commit your changes, push your branch to GitHub, and open a Pull Request into main!
+   See STUDENT_GUIDE.md for full step-by-step instructions.
 """
 
 from typing import Dict, Any, Optional

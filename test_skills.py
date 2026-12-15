@@ -46,6 +46,18 @@ class TestZoeSkills(unittest.TestCase):
         _, reply_temp = res_temp
         self.assertIn("32", reply_temp, "Celsius to Fahrenheit conversion failed.")
 
+    def test_04_knowledge_skill(self):
+        """Verify encyclopedic and domain knowledge routing and answers."""
+        res_zebra = self.manager.route_message("tell me about zebras")
+        self.assertIsNotNone(res_zebra, "Knowledge skill did not trigger on 'tell me about zebras'.")
+        skill, reply_zebra = res_zebra
+        self.assertEqual(skill.name, "Encyclopedic & Domain Knowledge")
+        self.assertTrue("stripe" in reply_zebra.lower() or "equine" in reply_zebra.lower())
+
+        res_sky = self.manager.route_message("why is the sky blue")
+        self.assertIsNotNone(res_sky, "Knowledge skill did not trigger on 'why is the sky blue'.")
+        _, reply_sky = res_sky
+        self.assertTrue("scattering" in reply_sky.lower() or "light" in reply_sky.lower())
 
     def test_05_weather_skill(self):
         """Verify weather skill triggers and returns a location report."""
