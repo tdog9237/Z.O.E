@@ -17,6 +17,16 @@ echo ======================================================================
 echo.
 
 :: Force NVIDIA GeForce RTX 5070 Ti Laptop GPU (CUDA Device 0 & Optimus High-Performance)
+if not exist "D:\Antigravity\hf_cache\torch" mkdir "D:\Antigravity\hf_cache\torch" >nul 2>&1
+if not exist "D:\Antigravity\temp\pycache" mkdir "D:\Antigravity\temp\pycache" >nul 2>&1
+set "ZOE_WSL_DISTRO=Ubuntu"
+set "AVTR_VIDEO_DELAY_FRAMES=4"
+set "HF_HOME=D:\Antigravity\hf_cache"
+set "TORCH_HOME=D:\Antigravity\hf_cache\torch"
+set "XDG_CACHE_HOME=D:\Antigravity\hf_cache"
+set "TEMP=D:\Antigravity\temp"
+set "TMP=D:\Antigravity\temp"
+set "PYTHONPYCACHEPREFIX=D:\Antigravity\temp\pycache"
 set "CUDA_DEVICE_ORDER=PCI_BUS_ID"
 set "CUDA_VISIBLE_DEVICES=0"
 set "SHIM_MCCOMPAT=0x800000001"

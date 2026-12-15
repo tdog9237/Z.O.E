@@ -59,11 +59,19 @@ python3 test_skills.py
 ```
 Every test must pass (`OK`) before you open a Pull Request.
 
-## 4. Try it live
+## 4. Try it live with Z.O.E
 
-1. `bash start.sh` and open http://localhost:5001
-2. Click **⚡ Skills** – your skill should be listed. If you edited it while Z.O.E was running, click **🔄 Hot Reload**.
-3. Type one of your trigger phrases. Under Z.O.E's reply it will say `Skill: <your skill name>`.
+1. Make sure Z.O.E is running (`docker compose up -d`) and open http://localhost:5000
+2. Hot-reload your new skill without restarting Docker:
+   ```powershell
+   Invoke-RestMethod -Method Post -Uri http://localhost:5000/api/skills/reload
+   ```
+3. Open `http://localhost:5000/api/skills` to check your skill is listed (or check `docker logs --tail 30 zoe-brain-core` if there is a syntax error).
+4. Type or say one of your trigger phrases in chat. Your skill will answer and Z.O.E will speak it out loud. Confirm `[SKILLS] Routing message to capability:` appears in `docker logs --tail 15 zoe-brain-core`.
+5. Run the automated tests inside the container (or locally):
+   ```powershell
+   docker exec zoe-brain-core python3 test_skills.py
+   ```
 
 ## 5. Ideas for skills
 
@@ -80,6 +88,8 @@ Every test must pass (`OK`) before you open a Pull Request.
 - [ ] I am on my own `feature/...` branch (check with `git status`)
 - [ ] `python3 test_skills.py` says `OK`
 - [ ] I added at least one test for my skill
-- [ ] My skill shows in **⚡ Skills** and answers in the browser
+- [ ] My skill shows at `/api/skills` and answers in the browser
 - [ ] My commit messages explain what I changed
-- [ ] The Pull Request goes into **`develop`**
+- [ ] The Pull Request goes into **`main`** (never push straight to `main`)
+
+*(Full step-by-step walkthrough: see [STUDENT_GUIDE.md](STUDENT_GUIDE.md).)*

@@ -3,6 +3,17 @@ title Z.O.E - Multimodal AI Companion (Wilsonian RG Braid + AVTR-1)
 color 0B
 cd /d "%~dp0"
 
+if not exist "D:\Antigravity\hf_cache\torch" mkdir "D:\Antigravity\hf_cache\torch" >nul 2>&1
+if not exist "D:\Antigravity\temp\pycache" mkdir "D:\Antigravity\temp\pycache" >nul 2>&1
+set "ZOE_WSL_DISTRO=Ubuntu"
+set "AVTR_VIDEO_DELAY_FRAMES=4"
+set "HF_HOME=D:\Antigravity\hf_cache"
+set "TORCH_HOME=D:\Antigravity\hf_cache\torch"
+set "XDG_CACHE_HOME=D:\Antigravity\hf_cache"
+set "TEMP=D:\Antigravity\temp"
+set "TMP=D:\Antigravity\temp"
+set "PYTHONPYCACHEPREFIX=D:\Antigravity\temp\pycache"
+
 echo ======================================================================
 echo           Z.O.E MULTIMODAL AI COMPANION (100%% ON-DEVICE)
 echo ======================================================================

@@ -1,9 +1,9 @@
 ## What does this Pull Request add?
-<!-- One or two sentences in plain English. -->
+<!-- One or two sentences in plain English explaining your new skill. -->
 
 
 ## Skill name and file
-<!-- e.g. Joke Teller - skills/joke_skill.py -->
+<!-- e.g. Alex Focus Coach - skills/alex_study_timer_skill.py -->
 
 
 ## Example messages that trigger it
@@ -11,11 +11,12 @@
 - 
 
 ## How I tested it
-- [ ] `python3 test_skills.py` passes (OK)
-- [ ] I added a test for this skill in `test_skills.py`
-- [ ] I tried it in the browser and it answered correctly
+- [ ] Hot-reloaded via `/api/skills/reload` and confirmed it shows at `http://localhost:5000/api/skills`
+- [ ] Tested live in the browser at `http://localhost:5000` and saw `[SKILLS] Routing message to capability:` in `docker logs`
+- [ ] `docker exec zoe-brain-core python3 test_skills.py` (or `python3 test_skills.py`) passes (`OK`)
 
 ## Checklist
-- [ ] This PR goes into `develop` (not `main`)
-- [ ] My branch is named `feature/<name>-<skill>`
+- [ ] This PR goes into `main` (`base: main <- compare: feature/<your-name>-<skill>`)
+- [ ] My branch is named `feature/<your-name>-<skill>`
+- [ ] I did NOT edit core files (`zoe_server.py`, `zoe_wilsonian_brain.py`, `skill_manager.py`, `skills/base_skill.py`, `docker-compose.yml`)
 - [ ] No passwords, API keys or personal data in the code

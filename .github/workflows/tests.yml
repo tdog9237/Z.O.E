@@ -1,5 +1,4 @@
-# Runs the skill tests automatically on every push and Pull Request.
-# The tutor sees a green tick (pass) or red cross (fail) on each PR.
+# Runs skill syntax, contract/unit tests, and protects core files on student Pull Requests.
 name: Skill Tests
 
 on:
@@ -13,10 +12,31 @@ jobs:
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+
       - uses: actions/setup-python@v5
         with:
           python-version: "3.12"
-      - name: Install libraries
-        run: pip install -r requirements.txt
+
+      - name: Install lightweight skill test dependencies
+        run: pip install requests
+
+      - name: Check Python syntax in skills/
+        run: python -m py_compile skills/*.py skill_manager.py test_skills.py
+
       - name: Run skill tests
         run: python test_skills.py
+
+      - name: Guard core files on Pull Requests
+        if: github.event_name == 'pull_request' && !contains(github.event.pull_request.labels.*.name, 'maintainer-override')
+        run: |
+          CHANGED=$(git diff --name-only "origin/${{ github.base_ref }}...HEAD")
+          echo "Changed files:"
+          echo "$CHANGED"
+          FORBIDDEN=$(echo "$CHANGED" | grep -E '^(zoe_server\.py|zoe_wilsonian_brain\.py|skill_manager\.py|skills/base_skill\.py|docker-compose\.yml|\.github/workflows/)' || true)
+          if [ -n "$FORBIDDEN" ]; then
+            echo "::error::Student PRs should only add/edit skills in skills/ and tests in test_skills.py. Protected files modified:"
+            echo "$FORBIDDEN"
+            exit 1
+          fi

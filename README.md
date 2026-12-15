@@ -1,17 +1,32 @@
 # Z.O.E – Student Edition
 
-Z.O.E (say "Zoe") is a friendly AI assistant that runs **entirely on your own computer**. 
-**Important Note for Windows Users:** Z.O.E is designed to run its backend server inside **WSL (Windows Subsystem for Linux) using Ubuntu**, while you access the UI through your normal Windows web browser. You must have WSL installed to run this project.
+> **New Student? Start Here → Read [STUDENT_GUIDE.md](STUDENT_GUIDE.md)** for plain-English step-by-step setup, Docker quick start, GitHub branching, and how to test your new skill with Z.O.E.
 
-She can chat, speak out loud, recognise your face through your webcam, and answer questions
-using small add-ons called **skills**.
+Z.O.E (say "Zoe") is a friendly AI assistant with a live 3D avatar that runs **in Docker on your own computer** (no manual Python, CUDA, or Ubuntu installs needed).
 
-**Your project is to give Z.O.E new skills.** You will build each skill on its own Git branch
-using **GitFlow**, so your tutor can follow your progress on GitHub.
+She can chat, speak out loud, recognise your face through your webcam, and answer questions using small add-ons called **skills**.
+
+**Your project is to give Z.O.E new skills.** You will build each skill on its own Git branch off `main` and merge it via a GitHub **Pull Request**.
 
 ---
 
-## What you need
+## Fast Docker Quick Start (Recommended)
+
+1. Install **Docker Desktop** (Windows/Mac) + latest **NVIDIA GPU Driver** + **Git**.
+2. Clone this repo and start Z.O.E:
+   ```powershell
+   git clone https://github.com/tdog9237/Z.O.E.git
+   cd Z.O.E
+   docker compose up -d
+   ```
+3. Open **http://localhost:5000** in Chrome or Edge.
+4. Create your own branch (`git checkout -b feature/<your-name>-<skill>`), add a skill in `skills/`, hot-reload (`Invoke-RestMethod -Method Post http://localhost:5000/api/skills/reload`), test (`docker exec zoe-brain-core python3 test_skills.py`), and open a Pull Request into `main`.
+
+See **[STUDENT_GUIDE.md](STUDENT_GUIDE.md)** and **[CONTRIBUTING.md](CONTRIBUTING.md)** for full instructions.
+
+---
+
+## What you need (Manual / Legacy WSL Setup)
 
 | Thing | What it is | Why you need it |
 |---|---|---|

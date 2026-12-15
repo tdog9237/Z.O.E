@@ -15,10 +15,13 @@ brain_engine/chat_memory/
 
 # Large model weights and checkpoints
 models/
+assets/voices/
 *.pt
+*.safetensors
 *.gguf
 *.bin
 *.wav
+*.exe
 
 # Editors / OS
 .vscode/
@@ -27,10 +30,33 @@ models/
 Thumbs.db
 *.log
 *.original
+*.backup_*
 
-# Diagnostic benchmarks
+# Local caches, env files, & scratch media
+.cache/
+.env.docker
+data/learned_knowledge.json
+*.mp4
+*.mp3
+*.png
+!assets/**/*.png
+!zoe_ui/zoe_logo.png
+!zoe_ui/zoe_avatar_prev.png
+zoe_ui/zoe_reply_*.mp4
+zoe_ui/test_reply.mp4
+zoe_wilsonian_brain_container.py
+
+# Diagnostic & one-off test scripts
 benchmark_*.py
 profile_*.py
 test_*_context.py
 test_*_server.py
 test_*_sentence.py
+test_brain.py
+test_chat*.py
+test_debug.py
+test_llama.py
+test_recall.py
+test_tts.py
+test_zoe_persona.py
+test_zoe_suite.py
