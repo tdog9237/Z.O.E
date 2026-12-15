@@ -241,10 +241,25 @@ def synthesize_local_pcm(text: str, voice: str = "en-US-AriaNeural") -> Optional
 
     use_f5 = os.environ.get("ZOE_USE_MARGOT", "0") == "1"
     kokoro_voices = {"af_heart", "af_bella", "af_nicole", "af_sarah", "af_sky", "bf_emma", "bf_isabella"}
+    kokoro_to_edge = {
+        "bf_emma": "en-GB-SoniaNeural",
+        "bf_isabella": "en-GB-LibbyNeural",
+        "af_heart": "en-AU-NatashaNeural",
+        "af_bella": "en-US-AriaNeural",
+        "af_nicole": "en-US-JennyNeural",
+        "af_sarah": "en-US-AvaNeural",
+        "af_sky": "en-US-MichelleNeural",
+    }
 
-    # 1. Primary: Edge-TTS Neural Voice (Australian/British/US selectable in UI — 0% GPU contention with AVTR-1!)
-    if not use_f5 and voice not in kokoro_voices:
-        edge_voice = voice if ("Neural" in str(voice)) else "en-AU-NatashaNeural"
+    # 1. Primary: Edge-TTS Neural Voice (0% GPU contention with AVTR-1).
+    #    If user chose a Kokoro voice ID (e.g. bf_emma) in an environment without Kokoro installed,
+    #    seamlessly map it to the matching Edge-TTS neural voice instead of going silent!
+    use_kokoro_direct = (not use_f5) and (voice in kokoro_voices) and (get_kokoro_pipeline() is not None)
+    if not use_f5 and not use_kokoro_direct:
+        if voice in kokoro_voices:
+            edge_voice = kokoro_to_edge.get(voice, "en-AU-NatashaNeural")
+        else:
+            edge_voice = voice if ("Neural" in str(voice)) else "en-AU-NatashaNeural"
         t0 = time.time()
         pcm = synthesize_edge_tts_pcm(clean, voice=edge_voice)
         if not pcm:
