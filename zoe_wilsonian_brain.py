@@ -147,6 +147,10 @@ class ZoeWilsonianBrain:
         if use_nvidia:
             torch.backends.cuda.matmul.allow_tf32 = True
             torch.backends.cudnn.allow_tf32 = True
+            try:
+                torch.cuda.set_per_process_memory_fraction(0.25, 0)
+            except Exception:
+                pass
         dev_label = torch.cuda.get_device_name(0) if use_nvidia else "24-Thread Intel Core i7-14650HX (SDPA + Groq LPU — 0 MB RTX VRAM)"
         print(f"[Z.O.E Brain] Initializing on {self.device} (Device: {dev_label})")
 
@@ -570,6 +574,11 @@ class ZoeWilsonianBrain:
             cpu_max_sent = int(os.environ.get("ZOE_CPU_MAX_SENTENCES", "5"))
             max_new_tokens = min(max_new_tokens, cpu_max_tok)
             max_sentences = min(max_sentences, cpu_max_sent)
+        elif self.device.type == "cuda" and max_new_tokens <= 256:
+            gpu_max_tok = int(os.environ.get("ZOE_GPU_MAX_TOKENS", "120"))
+            gpu_max_sent = int(os.environ.get("ZOE_GPU_MAX_SENTENCES", "4"))
+            max_new_tokens = min(max_new_tokens, gpu_max_tok)
+            max_sentences = min(max_sentences, gpu_max_sent)
 
         use_kv_cache = (
             getattr(self, "native_model_kind", "v37") == "v37"
@@ -649,17 +658,7 @@ class ZoeWilsonianBrain:
 
                 if tok_val in punct_tokens:
                     sentence_count += 1
-                    # When max_sentences reached, allow the sentence to complete naturally
-                    # by continuing until the next punctuation or stop token.
                     if sentence_count >= max_sentences:
-                        # Continue generating until we hit another punctuation or stop,
-                        # ensuring we don't cut off mid-sentence/word.
-                        sentence_count = max_sentences + 1  # Mark as "completed max, now finishing"
-                        continue
-
-                # After max_sentences reached, keep going until natural sentence end
-                if sentence_count > max_sentences:
-                    if tok_val in punct_tokens or tok_val in stop_tokens:
                         break
 
                 if step % 8 == 0 and len(generated_tokens) > 16:
@@ -690,8 +689,9 @@ class ZoeWilsonianBrain:
         """
         try:
             from faster_whisper import WhisperModel
-            device = "cuda" if self.device.type == "cuda" else "cpu"
-            compute_type = "float16" if device == "cuda" else "int8"
+            # Keep Whisper STT on CPU (int8) so 100% of GPU headroom goes to Wilsonian Brain + AVTR-1 25fps!
+            device = "cpu"
+            compute_type = "int8"
             print(f"[Z.O.E Brain] Loading lightweight Faster-Whisper ('base.en', {compute_type}) on {device} (keeps VRAM free for 25fps AVTR-1!)...")
             self.whisper = WhisperModel("base.en", device=device, compute_type=compute_type)
             self.whisper_model_name = "base.en"

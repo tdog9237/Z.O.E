@@ -3,8 +3,12 @@ services:
     image: tdog69/zoe-ai-unified:latest
     container_name: zoe-brain-core
     restart: unless-stopped
+    gpus: all
     shm_size: 4gb
     environment:
+      - NVIDIA_VISIBLE_DEVICES=all
+      - NVIDIA_DRIVER_CAPABILITIES=compute,utility
+      - CUDA_VISIBLE_DEVICES=0
       - PYTHONUNBUFFERED=1
       - HF_TOKEN=${HF_TOKEN:-}
       - GROQ_API_KEY=${GROQ_API_KEY:-}
@@ -13,7 +17,7 @@ services:
       - ZOE_MODEL_PATH=/app/models
       - ZOE_SKILLS_PATH=/app/skills
       - ZOE_CACHE_PATH=/app/cache
-      - ZOE_BRAIN_USE_NVIDIA=0
+      - ZOE_BRAIN_USE_NVIDIA=1
       - ZOE_USE_NATIVE_MODEL=1
       - AVTR1_PCM_HOST=avtr1-full
       - AVTR_RENDERER_URL=http://avtr1-full:8000
