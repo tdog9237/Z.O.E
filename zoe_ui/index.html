@@ -965,7 +965,9 @@
     // ── Mute Toggle ──────────────────────────────────────────
     function toggleMute() {
       muted = !muted;
-      portraitVideo.muted = muted;
+      portraitVideo.muted = portraitVideo.srcObject ? true : muted;
+      const wa = document.getElementById('webrtc-audio');
+      if (wa) wa.muted = muted;
       document.getElementById('mute-btn').textContent = muted ? '🔇 Muted' : '🔊 Voice';
       if (muted && currentAudio) { currentAudio.pause(); setState('idle'); }
     }
@@ -3068,27 +3070,25 @@
           }
         };
 
-        const inboundStream = new MediaStream();
+        const inboundVideoStream = new MediaStream();
+        const inboundAudioStream = new MediaStream();
         let isRevealed = false;
         let revealWatchdog = null;
 
         rtcPeerConnection.ontrack = (event) => {
           console.log("[Zoe WebRTC] Track received:", event.track.kind);
-          const existing = inboundStream.getTracks().filter(t => t.kind === event.track.kind);
-          existing.forEach(t => inboundStream.removeTrack(t));
-          inboundStream.addTrack(event.track);
 
-          if (event.track.kind === 'video' || inboundStream.getVideoTracks().length > 0) {
+          if (event.track.kind === 'video') {
+            inboundVideoStream.getVideoTracks().forEach(t => inboundVideoStream.removeTrack(t));
+            inboundVideoStream.addTrack(event.track);
             portraitVideo.style.opacity = '0';
-            portraitVideo.srcObject = inboundStream;
-            portraitVideo.muted = false;
-            portraitVideo.volume = 1.0;
+            portraitVideo.srcObject = inboundVideoStream;
+            portraitVideo.muted = true;
+            portraitVideo.volume = 0.0;
 
             const tryPlay = () => {
               portraitVideo.play().catch(e => {
-                console.warn("WebRTC video play blocked, retrying muted:", e);
-                portraitVideo.muted = true;
-                portraitVideo.play().catch(() => { });
+                console.warn("WebRTC video play blocked:", e);
               });
             };
             tryPlay();
@@ -3113,11 +3113,18 @@
             if (!revealWatchdog) {
               revealWatchdog = setInterval(revealWhenReady, 150);
             }
-          }
-          const audioEl = document.getElementById('webrtc-audio');
-          if (audioEl) {
-            audioEl.srcObject = null;
-            audioEl.muted = true;
+          } else if (event.track.kind === 'audio') {
+            inboundAudioStream.getAudioTracks().forEach(t => inboundAudioStream.removeTrack(t));
+            inboundAudioStream.addTrack(event.track);
+            const audioEl = document.getElementById('webrtc-audio');
+            if (audioEl) {
+              audioEl.srcObject = inboundAudioStream;
+              audioEl.muted = muted;
+              audioEl.volume = 1.0;
+              audioEl.play().catch(e => {
+                console.warn("WebRTC audio play blocked:", e);
+              });
+            }
           }
         };
 
