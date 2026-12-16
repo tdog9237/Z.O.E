@@ -1062,8 +1062,16 @@ class ZoeWilsonianBrain:
 
         return False
 
+    @staticmethod
+    def _normalize_query_typos(q_text: str) -> str:
+        s = re.sub(r"\b(?:twll|tel|tll|telll|teel)\s+me\b", "tell me", q_text, flags=re.IGNORECASE)
+        s = re.sub(r"\b(?:waht|whta|wht)\s+(is|are|was|were)\b", r"what \1", s, flags=re.IGNORECASE)
+        s = re.sub(r"\b(?:whos|who's)\b", "who is", s, flags=re.IGNORECASE)
+        return s
+
     def _check_domain_knowledge(self, query: str) -> Optional[str]:
         """Deep encyclopedic grounding for scientific, biological, physical, philosophical, geographic, and computer science domains."""
+        query = self._normalize_query_typos(query)
         q = query.lower().strip()
 
         # 1. Geography & World Cities: New York, London, Paris, Tokyo
@@ -1352,6 +1360,7 @@ class ZoeWilsonianBrain:
         import json
         import unicodedata
 
+        query = self._normalize_query_typos(query)
         q_lower = query.lower().strip()
 
         # 1. Curated high-precision answers for top conceptual and scientific queries
@@ -1456,17 +1465,52 @@ class ZoeWilsonianBrain:
             "band", "singer", "actor",
         ))
 
-        def _is_valid_wiki_fallback(title_str: str, extract_str: str) -> bool:
+        def _ascii_clean(ext: str) -> str:
+            ext = re.sub(r"[\u2010\u2011\u2012\u2013\u2014\u2015\u2212]", "-", ext)
+            return unicodedata.normalize('NFKD', ext).encode('ascii', 'ignore').decode('utf-8')
+
+        def _is_disambig(meta: dict, ext: str) -> bool:
+            return meta.get('type') == 'disambiguation' or "may refer to:" in (ext or "").lower()
+
+        def _is_valid_wiki_fallback(title_str: str, extract_str: str, match_words: set = None) -> bool:
             if not extract_str or len(extract_str) <= 25:
                 return False
             if (not _wants_media) and any(mc in extract_str.lower() for mc in _media_cues):
+                return False
+            mw = match_words if match_words is not None else t_content_words
+            if not mw:
                 return False
             title_words = set(re.findall(r"[a-z]{3,}", (title_str or "").lower()))
             if q_lower.startswith(("why ", "how ")):
                 first_sent = re.split(r"(?<=[.!?])\s+", extract_str.strip())[0].lower()
                 first_words = set(re.findall(r"[a-z]{3,}", first_sent))
-                return bool(t_content_words & (title_words | first_words))
-            return len(t_content_words & title_words) >= max(1, (len(t_content_words) + 1) // 2)
+                return bool(mw & (title_words | first_words))
+            return len(mw & title_words) >= max(1, (len(mw) + 1) // 2)
+
+        def _try_search_hits(hits_list: list, match_words: set) -> Optional[str]:
+            for h in (hits_list or [])[:5]:
+                hit_title = h.get('title')
+                if not hit_title:
+                    continue
+                title_words = set(re.findall(r"[a-z]{3,}", hit_title.lower()))
+                if (not q_lower.startswith(("why ", "how "))) and len(match_words & title_words) < max(1, (len(match_words) + 1) // 2):
+                    continue
+                best_title = urllib.parse.quote(hit_title.replace(' ', '_'))
+                sum_url = f'https://en.wikipedia.org/api/rest_v1/page/summary/{best_title}'
+                req_s2 = urllib.request.Request(sum_url, headers={'User-Agent': 'ZoeCompanion/1.0 (tony@antigravity.ai)'})
+                try:
+                    with urllib.request.urlopen(req_s2, timeout=2.5) as resp_s2:
+                        d2 = json.loads(resp_s2.read().decode('utf-8'))
+                        ex2 = d2.get('extract') or ""
+                        if _is_disambig(d2, ex2):
+                            continue
+                        if _is_valid_wiki_fallback(hit_title, ex2, match_words):
+                            clean_ext = _ascii_clean(ex2)
+                            sents = re.split(r'(?<=[.!?])\s+', clean_ext)
+                            return " ".join(sents[:4]).strip()
+                except Exception:
+                    continue
+            return None
 
         try:
             encoded = urllib.parse.quote(t.replace(' ', '_'))
@@ -1474,37 +1518,37 @@ class ZoeWilsonianBrain:
             req = urllib.request.Request(url, headers={'User-Agent': 'ZoeCompanion/1.0 (tony@antigravity.ai)'})
             with urllib.request.urlopen(req, timeout=2.5) as resp:
                 data = json.loads(resp.read().decode('utf-8'))
-                extract = data.get('extract')
-                if extract and len(extract) > 25:
+                extract = data.get('extract') or ""
+                if extract and len(extract) > 25 and not _is_disambig(data, extract):
                     if (not _wants_media) and q_lower.startswith(("why ", "how ")) and any(mc in extract.lower() for mc in _media_cues):
                         extract = ""
                     if extract:
-                        clean_ext = unicodedata.normalize('NFKD', extract).encode('ascii', 'ignore').decode('utf-8')
+                        clean_ext = _ascii_clean(extract)
                         sents = re.split(r'(?<=[.!?])\s+', clean_ext)
                         return " ".join(sents[:4]).strip()
         except Exception:
             pass
         try:
             sr_query = q_lower if q_lower.startswith(("why ", "how ")) else t
-            q_url = f'https://en.wikipedia.org/w/api.php?action=query&list=search&srsearch={urllib.parse.quote(sr_query)}&srlimit=1&format=json'
+            q_url = f'https://en.wikipedia.org/w/api.php?action=query&list=search&srsearch={urllib.parse.quote(sr_query)}&srlimit=5&format=json'
             req_q = urllib.request.Request(q_url, headers={'User-Agent': 'ZoeCompanion/1.0 (tony@antigravity.ai)'})
             with urllib.request.urlopen(req_q, timeout=2.5) as resp_q:
                 q_data = json.loads(resp_q.read().decode('utf-8'))
                 hits = q_data.get('query', {}).get('search') or []
-                if hits and hits[0].get('title'):
-                    hit_title = hits[0]['title']
-                    title_words = set(re.findall(r"[a-z]{3,}", hit_title.lower()))
-                    if q_lower.startswith(("why ", "how ")) or len(t_content_words & title_words) >= max(1, (len(t_content_words) + 1) // 2):
-                        best_title = urllib.parse.quote(hit_title.replace(' ', '_'))
-                        sum_url = f'https://en.wikipedia.org/api/rest_v1/page/summary/{best_title}'
-                        req_s2 = urllib.request.Request(sum_url, headers={'User-Agent': 'ZoeCompanion/1.0 (tony@antigravity.ai)'})
-                        with urllib.request.urlopen(req_s2, timeout=2.5) as resp_s2:
-                            d2 = json.loads(resp_s2.read().decode('utf-8'))
-                            ex2 = d2.get('extract')
-                            if _is_valid_wiki_fallback(hit_title, ex2):
-                                clean_ext = unicodedata.normalize('NFKD', ex2).encode('ascii', 'ignore').decode('utf-8')
-                                sents = re.split(r'(?<=[.!?])\s+', clean_ext)
-                                return " ".join(sents[:4]).strip()
+                res_hit = _try_search_hits(hits, t_content_words)
+                if res_hit:
+                    return res_hit
+                sug = (q_data.get('query', {}).get('searchinfo') or {}).get('suggestion')
+                if sug and sug.lower() != sr_query.lower():
+                    sug_words = {w for w in re.findall(r"[a-z]{3,}", sug.lower()) if w not in _stop_words}
+                    if sug_words:
+                        q_url2 = f'https://en.wikipedia.org/w/api.php?action=query&list=search&srsearch={urllib.parse.quote(sug)}&srlimit=5&format=json'
+                        req_q2 = urllib.request.Request(q_url2, headers={'User-Agent': 'ZoeCompanion/1.0 (tony@antigravity.ai)'})
+                        with urllib.request.urlopen(req_q2, timeout=2.5) as resp_q2:
+                            q_data2 = json.loads(resp_q2.read().decode('utf-8'))
+                            res_sug = _try_search_hits(q_data2.get('query', {}).get('search') or [], sug_words)
+                            if res_sug:
+                                return res_sug
         except Exception:
             pass
         try:
@@ -1515,8 +1559,8 @@ class ZoeWilsonianBrain:
                 if len(s_data) >= 3 and s_data[1] and s_data[2] and s_data[2][0]:
                     os_title = s_data[1][0]
                     os_ext = s_data[2][0]
-                    if _is_valid_wiki_fallback(os_title, os_ext):
-                        clean_ext = unicodedata.normalize('NFKD', os_ext).encode('ascii', 'ignore').decode('utf-8')
+                    if "may refer to:" not in os_ext.lower() and _is_valid_wiki_fallback(os_title, os_ext):
+                        clean_ext = _ascii_clean(os_ext)
                         sents = re.split(r'(?<=[.!?])\s+', clean_ext)
                         return " ".join(sents[:4]).strip()
         except Exception:
@@ -1552,6 +1596,7 @@ class ZoeWilsonianBrain:
 
         now = datetime.datetime.now()
         date_str = now.strftime("%A, %B %d, %Y")
+        query = self._normalize_query_typos(query)
         q_lower = query.lower().strip()
 
         # Direct date/time queries
@@ -1911,6 +1956,26 @@ class ZoeWilsonianBrain:
         domain_fact = self._check_domain_knowledge(p_clean)
         if not domain_fact and any(k in p_lower for k in ["how far", "distance to", "swimming pool", "tallest", "largest"]):
             domain_fact = self._fetch_encyclopedic_knowledge(p_clean)
+        if (
+            not domain_fact
+            and history
+            and 1 <= len(p_clean.split()) <= 4
+            and not any(
+                w in p_lower.split()
+                for w in ("i", "you", "we", "me", "my", "your", "yes", "no", "ok", "okay", "thanks", "hi", "hey", "hello")
+            )
+        ):
+            for _ht in reversed(history):
+                _u_prev = (
+                    str(_ht.get("content", "")).strip()
+                    if isinstance(_ht, dict) and _ht.get("role") == "user"
+                    else (str(_ht[0]).strip() if isinstance(_ht, (list, tuple)) and len(_ht) == 2 else "")
+                )
+                if _u_prev:
+                    _u_prev_norm = self._normalize_query_typos(_u_prev).lower()
+                    if _u_prev_norm.startswith(("tell me", "what is", "whats", "what's", "who is", "who was", "explain", "describe")):
+                        domain_fact = self._fetch_encyclopedic_knowledge(f"tell me about {p_clean}")
+                    break
 
         is_coding_query = self._is_coding_or_debug_request(p_clean, history=history)
         is_technical_or_code = is_coding_query or any(
