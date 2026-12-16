@@ -70,8 +70,10 @@ MODEL_NAME = "Wilsonian Continuous RG Braid Apex (4K Context + FAISS RAG, GPU)"
 last_used_model = MODEL_NAME
 current_engine = "wilsonian"
 
-# Zoe's active voice (defaults to Maple-style 'en-US-AvaMultilingualNeural', dynamically switchable from UI header dropdown!)
-ZOE_VOICE = os.environ.get("ZOE_VOICE", "en-US-AvaMultilingualNeural")
+# Zoe's active voice (defaults to fast Maple-style 'en-US-AvaNeural', dynamically switchable from UI header dropdown!)
+ZOE_VOICE = os.environ.get("ZOE_VOICE", "en-US-AvaNeural")
+last_reply_source = "zoe_brain"
+last_reply_source_detail = "Zoe's Brain · Wilsonian RG Braid"
 SPEAKING_UNTIL = 0.0
 INTERRUPT_EPOCH = 0
 VIDEO_DELAY_FRAMES = int(os.environ.get("AVTR_VIDEO_DELAY_FRAMES", "4"))
@@ -516,7 +518,7 @@ def dispatch_avatar_media(
 @app.route("/chat", methods=["POST"])
 @app.route("/api/chat", methods=["POST"])
 def chat():
-    global conversation_history, last_used_model, current_engine
+    global conversation_history, last_used_model, current_engine, last_reply_source, last_reply_source_detail
     data = request.json or {}
     user_message = data.get("message", "").strip()
     engine = str(data.get("engine", current_engine)).lower()
@@ -553,6 +555,8 @@ def chat():
         conversation_history.append({"role": "user", "content": user_message})
         conversation_history.append({"role": "assistant", "content": reply_text})
         last_used_model = "Python Sandbox"
+        last_reply_source = "zoe_brain"
+        last_reply_source_detail = "Zoe's Brain · Python Sandbox"
         if should_speak:
             spoken_summary = (
                 f"Done! Your Python code finished cleanly in {exec_res.get('elapsed_ms', 0)} milliseconds."
@@ -568,6 +572,9 @@ def chat():
             "reply": reply_text,
             "response": reply_text,
             "model": last_used_model,
+            "reply_source": last_reply_source,
+            "reply_source_detail": last_reply_source_detail,
+            "rag_sources": [],
             "skill": None,
             "run_result": exec_res,
             "avatar_url": "native",
@@ -582,6 +589,9 @@ def chat():
         conversation_history.append({"role": "user", "content": user_message})
         conversation_history.append({"role": "assistant", "content": reply_text})
         last_used_model = f"Skill: {skill.name}"
+        sname_l = (skill.name or "").lower()
+        last_reply_source = "rag" if any(k in sname_l for k in ("encycloped", "web", "rag", "search", "news")) else "zoe_brain"
+        last_reply_source_detail = f"Skill · {skill.name}"
         if should_speak:
             video_url, video_job_id = dispatch_avatar_media(
                 reply_text, voice=voice, user_prompt=user_message, sync_video=sync_vid, epoch=req_epoch, avatar_id=avatar_id, bg_id=bg_id, local_hd=local_hd
@@ -592,6 +602,9 @@ def chat():
             "reply": reply_text,
             "response": reply_text,
             "model": last_used_model,
+            "reply_source": last_reply_source,
+            "reply_source_detail": last_reply_source_detail,
+            "rag_sources": [],
             "skill": skill.name,
             "avatar_url": "native",
             "video_url": video_url,
@@ -600,6 +613,7 @@ def chat():
 
     # 2. Wilsonian Continuous Neural RG Braid Dense Apex Brain (GPU Tensor Cores)
     active_engine_name = MODEL_NAME
+    rag_sources = []
     t0 = time.time()
     try:
         from zoe_wilsonian_brain import ZoeWilsonianBrain
@@ -611,11 +625,16 @@ def chat():
                 history=conversation_history,
                 image_b64=image_b64,
             )
+            last_reply_source = getattr(brain, "last_reply_source", "zoe_brain")
+            last_reply_source_detail = getattr(brain, "last_reply_source_detail", "Zoe's Brain · Wilsonian RG Braid")
+            rag_sources = list(getattr(brain, "last_rag_sources", []) or [])
     except Exception as e:
         import traceback
         print(f"[Z.O.E] Error in Wilsonian Brain inference: {e}\n{traceback.format_exc()}", flush=True)
         reply = "I'm right here with you! What would you like to explore next?"
-    print(f"[Z.O.E] Reply generated in {time.time() - t0:.1f}s ({len(reply)} chars)")
+        last_reply_source = "zoe_brain"
+        last_reply_source_detail = "Zoe's Brain · Fallback"
+    print(f"[Z.O.E] Reply generated in {time.time() - t0:.1f}s ({len(reply)} chars, src={last_reply_source})")
 
     # 3. Dispatch speech audio (Frame-Locked Pre-Rendered MP4 when sync_video=True, or WebRTC stream)
     if should_speak:
@@ -643,6 +662,9 @@ def chat():
         "reply": reply,
         "response": reply,
         "model": active_engine_name,
+        "reply_source": last_reply_source,
+        "reply_source_detail": last_reply_source_detail,
+        "rag_sources": rag_sources,
         "skill": None,
         "avatar_url": "native",
         "video_url": video_url,
@@ -929,6 +951,8 @@ def status():
         "current_engine": current_engine,
         "active_model": MODEL_NAME,
         "last_used_model": last_used_model or MODEL_NAME,
+        "reply_source": last_reply_source,
+        "reply_source_detail": last_reply_source_detail,
         "registered_user": reg_user,
         "skills_loaded": len(skill_manager.skills),
         "conversation_turns": len(conversation_history) // 2,

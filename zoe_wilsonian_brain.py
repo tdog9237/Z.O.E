@@ -170,6 +170,11 @@ class ZoeWilsonianBrain:
 
         # 3. Load FAISS Semantic Long-Term Vector Memory on CPU (<1ms lookup, 0 MB GPU VRAM -> keeps full VRAM headroom for AVTR-1 25fps video!)
         self.memory = None
+        self.last_reply_source = "zoe_brain"
+        self.last_reply_source_detail = "Zoe's Brain · Wilsonian RG Braid"
+        self.last_rag_sources = []
+        self._wiki_card_cache = {}
+        self._varied_reply_idx = {}
         try:
             self.memory = V36FaissMemory(device="cpu")
             print(f"[Z.O.E Brain] FAISS Vector Memory Active on CPU ({self.memory.index.ntotal} vectors, 0 MB VRAM).")
@@ -1084,7 +1089,8 @@ class ZoeWilsonianBrain:
     @staticmethod
     def _normalize_query_typos(q_text: str) -> str:
         s = re.sub(r"\b(?:twll|tel|tll|telll|teel)\s+me\b", "tell me", q_text, flags=re.IGNORECASE)
-        s = re.sub(r"\b(?:waht|whta|wht)\s+(is|are|was|were)\b", r"what \1", s, flags=re.IGNORECASE)
+        s = re.sub(r"\b(?:waht|whta|wht)\b", "what", s, flags=re.IGNORECASE)
+        s = re.sub(r"\b(?:holiding|holdng|holdig|hlding)\b", "holding", s, flags=re.IGNORECASE)
         s = re.sub(r"\b(?:whos|who's)\b", "who is", s, flags=re.IGNORECASE)
         s = re.sub(r"\b(?:equastion|eqaution|equasion)(s?)\b", r"equation\1", s, flags=re.IGNORECASE)
         return s
@@ -1245,24 +1251,20 @@ class ZoeWilsonianBrain:
                 "field equation", "schwarzschild", "geodesic",
             ]):
                 return (
-                    "Here are Einstein's complete General Relativity equations, which describe gravity as the curvature of four-dimensional spacetime caused by mass and energy.\n\n"
-                    "```math\n"
-                    "1. Einstein Field Equations (Compact Form with Cosmological Constant):\n"
-                    "   G_μν + Λ g_μν = (8πG / c⁴) T_μν\n\n"
-                    "2. Expanded Field Equations (Einstein Tensor G_μν = R_μν - ½ R g_μν):\n"
-                    "   R_μν - (1/2) R g_μν + Λ g_μν = (8πG / c⁴) T_μν\n\n"
-                    "3. Ricci Curvature Tensor (R_μν) & Ricci Scalar (R):\n"
-                    "   R_μν = ∂_λ Γ^λ_μν - ∂_ν Γ^λ_μλ + Γ^λ_λσ Γ^σ_μν - Γ^λ_νσ Γ^σ_μλ\n"
-                    "   R    = g^μν R_μν\n\n"
-                    "4. Christoffel Symbols (Levi-Civita Spacetime Connection):\n"
-                    "   Γ^λ_μν = (1/2) g^λσ (∂_μ g_νσ + ∂_ν g_μσ - ∂_σ g_μν)\n\n"
-                    "5. Geodesic Equation (Path of Free-Falling Particles & Light):\n"
-                    "   d²x^μ / dτ² + Γ^μ_αβ (dx^α / dτ)(dx^β / dτ) = 0\n\n"
-                    "6. Schwarzschild Metric (Spacetime Around a Non-Rotating Mass M):\n"
-                    "   ds² = -(1 - r_s/r) c² dt² + (1 - r_s/r)⁻¹ dr² + r² (dθ² + sin²θ dφ²)\n"
-                    "   where r_s = 2GM / c²   (Schwarzschild event-horizon radius)\n"
-                    "```\n\n"
-                    "In plain English, the left side (g_μν, R_μν, R, Λ) measures how spacetime curves, while the right side (T_μν) describes all matter, energy, and momentum inside it. Would you like me to break down any of these terms?"
+                    "Here are Einstein's complete **General Relativity** equations, describing gravity as the curvature of four-dimensional spacetime caused by mass and energy:\n\n"
+                    "**1. Einstein Field Equations (with Cosmological Constant):**\n"
+                    "$$G_{\\mu\\nu} + \\Lambda g_{\\mu\\nu} = \\frac{8\\pi G}{c^4} T_{\\mu\\nu}$$\n\n"
+                    "**2. Expanded Form (via the Einstein Tensor):**\n"
+                    "$$R_{\\mu\\nu} - \\frac{1}{2} R g_{\\mu\\nu} + \\Lambda g_{\\mu\\nu} = \\frac{8\\pi G}{c^4} T_{\\mu\\nu}$$\n\n"
+                    "**3. Ricci Curvature Tensor & Ricci Scalar:**\n"
+                    "$$R_{\\mu\\nu} = \\partial_\\lambda \\Gamma^\\lambda_{\\mu\\nu} - \\partial_\\nu \\Gamma^\\lambda_{\\mu\\lambda} + \\Gamma^\\lambda_{\\lambda\\sigma} \\Gamma^\\sigma_{\\mu\\nu} - \\Gamma^\\lambda_{\\nu\\sigma} \\Gamma^\\sigma_{\\mu\\lambda}, \\quad R = g^{\\mu\\nu} R_{\\mu\\nu}$$\n\n"
+                    "**4. Christoffel Symbols (Levi-Civita Connection):**\n"
+                    "$$\\Gamma^\\lambda_{\\mu\\nu} = \\frac{1}{2} g^{\\lambda\\sigma} \\left(\\partial_\\mu g_{\\nu\\sigma} + \\partial_\\nu g_{\\mu\\sigma} - \\partial_\\sigma g_{\\mu\\nu}\\right)$$\n\n"
+                    "**5. Geodesic Equation (Motion of Free-Falling Matter & Light):**\n"
+                    "$$\\frac{d^2 x^\\mu}{d\\tau^2} + \\Gamma^\\mu_{\\alpha\\beta} \\frac{dx^\\alpha}{d\\tau} \\frac{dx^\\beta}{d\\tau} = 0$$\n\n"
+                    "**6. Schwarzschild Metric (Spacetime Around a Non-Rotating Mass $M$):**\n"
+                    "$$ds^2 = -\\left(1 - \\frac{r_s}{r}\\right) c^2 dt^2 + \\left(1 - \\frac{r_s}{r}\\right)^{-1} dr^2 + r^2 \\left(d\\theta^2 + \\sin^2\\theta\\, d\\phi^2\\right), \\quad r_s = \\frac{2GM}{c^2}$$\n\n"
+                    "In plain English, the left side measures how spacetime curves, while the right side ($T_{\\mu\\nu}$) describes all matter, energy, and momentum inside it. Would you like me to break down any of these terms?"
                 )
             else:
                 return (
@@ -1375,26 +1377,19 @@ class ZoeWilsonianBrain:
             k in q for k in ["math", "maths", "equation", "equations", "formula", "formulas", "calculus", "linear algebra"]
         ):
             return (
-                "Here are the five core equations powering a state-of-the-art Transformer Large Language Model (LLM). "
-                "They map words into vectors, blend context across tokens, feed features through gated MLPs, and train to predict the next token.\n\n"
-                "```math\n"
-                "1. Token Embedding & Rotary Positional Encoding (RoPE):\n"
-                "   h_0 = E[x]   (shape: B x L x d_model)\n"
-                "   q_m = R_Theta,m * (W_q * h),   k_n = R_Theta,n * (W_k * h)\n\n"
-                "2. Pre-RMSNorm Residual Backbone:\n"
-                "   RMSNorm(x) = (x / sqrt(mean(x^2) + eps)) * gamma\n"
-                "   h' = h + Attention(RMSNorm(h))\n"
-                "   h_next = h' + SwiGLU(RMSNorm(h'))\n\n"
-                "3. Multi-Head Causal Scaled Dot-Product Attention:\n"
-                "   Attention(Q, K, V) = softmax((Q * K^T) / sqrt(d_k) + M_causal) * V\n\n"
-                "4. Gated SwiGLU Feedforward Layer (or Sparse MoE Top-K Sum):\n"
-                "   SwiGLU(x) = W_3 * (SiLU(W_1 * x) (*) (W_2 * x))\n"
-                "   SiLU(z) = z * sigmoid(z)\n\n"
-                "5. Logits & Autoregressive Cross-Entropy Training Loss:\n"
-                "   P(x_t | x_<t) = softmax(W_out * RMSNorm(h_final[t]))\n"
-                "   L = -(1 / T) * sum_{t=1..T} log P(x_t | x_<t)\n"
-                "```\n\n"
-                "Would you like me to walk through any one of those equations step by step?"
+                "Here are the five core equations powering a state-of-the-art **Transformer Large Language Model (LLM)**:\n\n"
+                "**1. Token Embedding & Rotary Positional Encoding (RoPE):**\n"
+                "$$h_0 = E[x], \\quad q_m = R_{\\Theta, m} W_q h, \\quad k_n = R_{\\Theta, n} W_k h$$\n\n"
+                "**2. Pre-RMSNorm Residual Backbone:**\n"
+                "$$\\mathrm{RMSNorm}(x) = \\frac{x}{\\sqrt{\\frac{1}{d}\\sum_{i=1}^{d} x_i^2 + \\varepsilon}} \\odot \\gamma$$\n"
+                "$$h' = h + \\mathrm{Attention}(\\mathrm{RMSNorm}(h)), \\quad h_{\\text{next}} = h' + \\mathrm{SwiGLU}(\\mathrm{RMSNorm}(h'))$$\n\n"
+                "**3. Multi-Head Causal Scaled Dot-Product Attention:**\n"
+                "$$\\mathrm{Attention}(Q, K, V) = \\mathrm{softmax}\\!\\left(\\frac{Q K^\\top}{\\sqrt{d_k}} + M_{\\text{causal}}\\right) V$$\n\n"
+                "**4. Gated SwiGLU Feedforward Layer:**\n"
+                "$$\\mathrm{SwiGLU}(x) = W_3 \\left(\\mathrm{SiLU}(W_1 x) \\odot (W_2 x)\\right), \\quad \\mathrm{SiLU}(z) = z \\cdot \\sigma(z)$$\n\n"
+                "**5. Logits & Autoregressive Cross-Entropy Training Loss:**\n"
+                "$$P(x_t \\mid x_{<t}) = \\mathrm{softmax}\\!\\left(W_{\\text{out}}\\, \\mathrm{RMSNorm}(h_{\\text{final}}[t])\\right), \\quad \\mathcal{L} = -\\frac{1}{T} \\sum_{t=1}^{T} \\log P(x_t \\mid x_{<t})$$\n\n"
+                "Would you like me to walk through any one of these equations step by step?"
             )
 
         if any(k in q for k in ["mixture of experts", "moe", "transformer", "attention mechanism", "neural network", "machine learning", "deep learning"]):
@@ -1427,6 +1422,200 @@ class ZoeWilsonianBrain:
                 return encyclo_res
 
         return None
+
+    def _fetch_wiki_card(self, topic: str) -> Optional[dict]:
+        """Fetches a cached Wikipedia URL + thumbnail card for RAG citation display."""
+        import json
+        import urllib.parse
+        import urllib.request
+
+        key = (topic or "").strip().lower()
+        if not key or len(key) < 2:
+            return None
+        if key in self._wiki_card_cache:
+            return self._wiki_card_cache[key]
+        try:
+            encoded = urllib.parse.quote(topic.strip().replace(" ", "_"))
+            url = f"https://en.wikipedia.org/api/rest_v1/page/summary/{encoded}"
+            req = urllib.request.Request(url, headers={"User-Agent": "ZoeCompanion/1.0 (tony@antigravity.ai)"})
+            with urllib.request.urlopen(req, timeout=1.5) as resp:
+                data = json.loads(resp.read().decode("utf-8"))
+                page_url = ((data.get("content_urls") or {}).get("desktop") or {}).get("page") or ""
+                thumb = (data.get("thumbnail") or {}).get("source") or ((data.get("originalimage") or {}).get("source") or "")
+                title = data.get("title") or topic.strip()
+                if page_url:
+                    card = {
+                        "title": title,
+                        "url": page_url,
+                        "thumbnail": thumb,
+                        "source": "Wikipedia",
+                    }
+                    self._wiki_card_cache[key] = card
+                    return card
+        except Exception:
+            pass
+        self._wiki_card_cache[key] = None
+        return None
+
+    def _pick_varied(self, key: str, options: list[str]) -> str:
+        """Rotates through distinct conversational replies so repeat clicks never repeat verbatim."""
+        import random
+        if not options:
+            return ""
+        if len(options) == 1:
+            return options[0]
+        prev = self._varied_reply_idx.get(key, -1)
+        choices = [i for i in range(len(options)) if i != prev]
+        idx = random.choice(choices)
+        self._varied_reply_idx[key] = idx
+        return options[idx]
+
+    def _search_online_images(self, topic: str, limit: int = 4) -> list[dict]:
+        """Search online photos via Openverse with Wikipedia pageimages fallback."""
+        import json
+        import urllib.parse
+        import urllib.request
+
+        results: list[dict] = []
+        clean_t = (topic or "").strip()
+        if not clean_t:
+            return results
+        try:
+            u = f"https://api.openverse.org/v1/images/?q={urllib.parse.quote(clean_t)}&page_size=8"
+            req = urllib.request.Request(u, headers={"User-Agent": "ZoeCompanion/1.0 (tony@antigravity.ai)"})
+            with urllib.request.urlopen(req, timeout=4.5) as resp:
+                data = json.loads(resp.read().decode("utf-8"))
+                for r in (data.get("results") or []):
+                    thumb = (r.get("thumbnail") or r.get("url") or "").strip()
+                    page = (r.get("foreign_landing_url") or r.get("url") or "").strip()
+                    if not thumb or not page:
+                        continue
+                    title = (r.get("title") or clean_t).strip()
+                    src_name = (r.get("source") or "Openverse").strip()
+                    results.append({
+                        "title": title[:80],
+                        "url": page,
+                        "thumbnail": thumb,
+                        "source": f"Photo · {src_name}",
+                        "kind": "image",
+                    })
+                    if len(results) >= limit:
+                        return results
+        except Exception as e:
+            print(f"[Z.O.E Media Search] Openverse notice: {e}")
+
+        if len(results) < limit:
+            try:
+                u2 = (
+                    "https://en.wikipedia.org/w/api.php?action=query&generator=search"
+                    f"&gsrsearch={urllib.parse.quote(clean_t)}&gsrlimit=6"
+                    "&prop=pageimages|info&inprop=url&pithumbsize=360&format=json"
+                )
+                req2 = urllib.request.Request(u2, headers={"User-Agent": "ZoeCompanion/1.0 (tony@antigravity.ai)"})
+                with urllib.request.urlopen(req2, timeout=3.5) as resp2:
+                    d2 = json.loads(resp2.read().decode("utf-8"))
+                    seen_urls = {x["url"] for x in results}
+                    for p in ((d2.get("query") or {}).get("pages") or {}).values():
+                        th = ((p.get("thumbnail") or {}).get("source") or "").strip()
+                        pg = (p.get("fullurl") or "").strip()
+                        if th and pg and pg not in seen_urls:
+                            seen_urls.add(pg)
+                            results.append({
+                                "title": (p.get("title") or clean_t)[:80],
+                                "url": pg,
+                                "thumbnail": th,
+                                "source": "Photo · Wikipedia",
+                                "kind": "image",
+                            })
+                            if len(results) >= limit:
+                                break
+            except Exception as e:
+                print(f"[Z.O.E Media Search] Wiki images notice: {e}")
+        return results
+
+    def _search_online_videos(self, topic: str, limit: int = 4) -> list[dict]:
+        """Search YouTube videos online and return links + HQ thumbnails."""
+        import urllib.parse
+        import urllib.request
+
+        results: list[dict] = []
+        clean_t = (topic or "").strip()
+        if not clean_t:
+            return results
+        try:
+            url = f"https://www.youtube.com/results?search_query={urllib.parse.quote(clean_t)}"
+            req = urllib.request.Request(
+                url,
+                headers={"User-Agent": "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36"},
+            )
+            with urllib.request.urlopen(req, timeout=4.5) as resp:
+                html = resp.read().decode("utf-8", errors="ignore")
+            seen: set[str] = set()
+            for m in re.finditer(
+                r'"videoRenderer":\{"videoId":"([A-Za-z0-9_-]{11})".*?"title":\{"runs":\[\{"text":"([^"]+)"',
+                html,
+            ):
+                vid = m.group(1)
+                if vid in seen:
+                    continue
+                seen.add(vid)
+                raw_title = m.group(2).replace("\\u0026", "&").replace('\\"', '"').replace("\\/", "/")
+                results.append({
+                    "title": raw_title[:85],
+                    "url": f"https://www.youtube.com/watch?v={vid}",
+                    "thumbnail": f"https://i.ytimg.com/vi/{vid}/hqdefault.jpg",
+                    "source": "YouTube Video",
+                    "kind": "video",
+                })
+                if len(results) >= limit:
+                    break
+        except Exception as e:
+            print(f"[Z.O.E Media Search] YouTube search notice: {e}")
+        return results
+
+    def _handle_online_media_search(self, query: str) -> Optional[str]:
+        """Detects explicit online picture/photo/image and/or video search requests."""
+        q_norm = self._normalize_query_typos(query).strip()
+        q = q_norm.lower()
+        wants_img = bool(re.search(r"\b(?:pictures?|photos?|images?|pics?|wallpapers?)\b", q))
+        wants_vid = bool(re.search(r"\b(?:videos?|youtube|clips?|trailers?)\b", q))
+        if not (wants_img or wants_vid):
+            return None
+        if any(w in q for w in ("code", "python", "pygame", "html", "css", "generate an image", "draw a")):
+            return None
+
+        topic = re.sub(
+            r"\b(?:can\s+you|could\s+you|please|zoe|search\s+(?:the\s+web\s+|online\s+)?for|search|find\s+me|find|"
+            r"show\s+me|look\s+up|get\s+me|bring\s+back|online|youtube|pictures?|photos?|images?|pics?|wallpapers?|"
+            r"videos?|clips?|trailers?|of|about|for|and|with|links?|thumbnails?)\b",
+            " ",
+            q_norm,
+            flags=re.IGNORECASE,
+        )
+        topic = re.sub(r"\s+", " ", topic).strip("?.!, -'\"")
+        if not topic or len(topic) < 2:
+            return None
+
+        cards: list[dict] = []
+        if wants_img and wants_vid:
+            cards.extend(self._search_online_images(topic, limit=3))
+            cards.extend(self._search_online_videos(topic, limit=3))
+        elif wants_img:
+            cards.extend(self._search_online_images(topic, limit=4))
+        else:
+            cards.extend(self._search_online_videos(topic, limit=4))
+
+        if not cards:
+            return f"I searched online for {topic}, but didn't get any matching thumbnails back right now—want to try a slightly different keyword?"
+
+        self.last_rag_sources = cards
+        self.last_reply_source = "rag"
+        self.last_reply_source_detail = "RAG · Media Search"
+        if wants_img and wants_vid:
+            return f"Here are some pictures and videos of {topic} I found online—click any thumbnail below to open it!"
+        if wants_img:
+            return f"Here are some pictures of {topic} I found online—click any thumbnail below to view the full image!"
+        return f"Here are some videos about {topic} I found on YouTube—click any thumbnail below to watch!"
 
     def _fetch_encyclopedic_knowledge(self, query: str) -> Optional[str]:
         """Fetches grounded encyclopedic summaries via fast Wikipedia REST API and curated domain facts."""
@@ -1590,6 +1779,16 @@ class ZoeWilsonianBrain:
                         if _is_disambig(d2, ex2):
                             continue
                         if _is_valid_wiki_fallback(hit_title, ex2, match_words):
+                            page_url = ((d2.get("content_urls") or {}).get("desktop") or {}).get("page") or (
+                                f"https://en.wikipedia.org/wiki/{best_title}"
+                            )
+                            thumb_url = (d2.get("thumbnail") or {}).get("source") or ((d2.get("originalimage") or {}).get("source") or "")
+                            self.last_rag_sources = [{
+                                "title": d2.get("title") or hit_title,
+                                "url": page_url,
+                                "thumbnail": thumb_url,
+                                "source": "Wikipedia",
+                            }]
                             clean_ext = _ascii_clean(ex2)
                             sents = re.split(r'(?<=[.!?])\s+', clean_ext)
                             return " ".join(sents[:4]).strip()
@@ -1605,9 +1804,19 @@ class ZoeWilsonianBrain:
                 data = json.loads(resp.read().decode('utf-8'))
                 extract = data.get('extract') or ""
                 if extract and len(extract) > 25 and not _is_disambig(data, extract):
-                    if (not _wants_media) and q_lower.startswith(("why ", "how ")) and any(mc in extract.lower() for mc in _media_cues):
+                    if (not _wants_media) and _is_media_summary(extract):
                         extract = ""
                     if extract:
+                        page_url = ((data.get("content_urls") or {}).get("desktop") or {}).get("page") or (
+                            f"https://en.wikipedia.org/wiki/{encoded}"
+                        )
+                        thumb_url = (data.get("thumbnail") or {}).get("source") or ((data.get("originalimage") or {}).get("source") or "")
+                        self.last_rag_sources = [{
+                            "title": data.get("title") or t,
+                            "url": page_url,
+                            "thumbnail": thumb_url,
+                            "source": "Wikipedia",
+                        }]
                         clean_ext = _ascii_clean(extract)
                         sents = re.split(r'(?<=[.!?])\s+', clean_ext)
                         return " ".join(sents[:4]).strip()
@@ -1656,13 +1865,26 @@ class ZoeWilsonianBrain:
     def _is_live_web_or_news_query(self, query: str) -> bool:
         """Detects queries about 2025/2026 events, today's news, current affairs, or explicit web searches."""
         q = query.lower().strip()
+        personal_cues = (
+            "are you feeling", "do you feel", "how are you", "what are you thinking",
+            "what are you doing", "what are you up to", "are you okay", "are you happy",
+            "about yourself",
+        )
+        explicit_web_cues = (
+            "news", "headline", "2025", "2026", "2027", "search", "google",
+            "score", "stock", "bitcoin", "weather",
+        )
+        if any(p in q for p in personal_cues) and not any(w in q for w in explicit_web_cues):
+            return False
+
         live_triggers = [
             "2025", "2026", "2027", "news", "headline", "headlines", "current event", "current events",
+            "current news", "current president", "current prime minister", "current price",
             "latest", "happening today", "happened today", "happening in the world", "going on in the world",
-            "world today", "today's", "todays", "this week", "this month", "this year", "right now",
+            "world today", "today's", "todays", "this week", "this month", "this year", "happening right now",
             "recently", "recent event", "breaking", "search online", "search the web", "search for",
             "look up", "google", "what happened", "whats happening", "what's happening", "what is happening",
-            "who won", "prime minister", "president of", "current", "stock price", "bitcoin price",
+            "who won", "prime minister", "president of", "stock price", "bitcoin price",
             "score", "election", "update on", "events in"
         ]
         if any(t in q for t in live_triggers):
@@ -1727,24 +1949,42 @@ class ZoeWilsonianBrain:
                 for item in items[:15]:
                     raw_title = (item.findtext("title") or "").strip()
                     pub = (item.findtext("pubDate") or "").strip()
+                    item_link = (item.findtext("link") or "").strip()
+                    source_el = item.find("source")
+                    source_url = (source_el.attrib.get("url", "") if source_el is not None else "").strip()
                     if not raw_title:
                         continue
                     # Clean trailing "- Source Name" into natural prose
                     if " - " in raw_title:
                         headline_part, source_part = raw_title.rsplit(" - ", 1)
-                        clean_h = f"{headline_part.strip()} (reported by {source_part.strip()})"
+                        headline_clean = headline_part.strip()
+                        source_clean = source_part.strip()
+                        clean_h = f"{headline_clean} (reported by {source_clean})"
                     else:
+                        headline_clean = raw_title
+                        source_clean = "Live News"
                         clean_h = raw_title
                     # Skip generic aggregator titles like "Today's local and national business headlines"
                     if "today's local and national" in clean_h.lower() or "today's top headlines" in clean_h.lower():
                         continue
+                    dom = urllib.parse.urlparse(source_url or item_link).netloc
+                    thumb_url = f"https://www.google.com/s2/favicons?domain={dom}&sz=128" if dom else ""
+                    card = {
+                        "title": headline_clean,
+                        "url": item_link or source_url,
+                        "thumbnail": thumb_url,
+                        "source": source_clean,
+                    }
+                    entry = (clean_h, card)
                     if current_year_str in pub or current_year_str in raw_title:
-                        dated_headlines.append(clean_h)
+                        dated_headlines.append(entry)
                     else:
-                        fallback_headlines.append(clean_h)
+                        fallback_headlines.append(entry)
 
-                top_3 = (dated_headlines + fallback_headlines)[:3]
-                if top_3:
+                top_pairs = (dated_headlines + fallback_headlines)[:3]
+                if top_pairs:
+                    top_3 = [p[0] for p in top_pairs]
+                    self.last_rag_sources = [p[1] for p in top_pairs if p[1].get("url")]
                     topic_intro = f" on {topic_only}" if topic_only else ""
                     if len(top_3) == 1:
                         summary = f"I just checked the live {now.year} news{topic_intro} for you ({date_str}): {top_3[0]}."
@@ -1917,9 +2157,11 @@ class ZoeWilsonianBrain:
     @staticmethod
     def _is_visual_webcam_query(user_msg: str, history: list = None) -> bool:
         """Detects questions asking Zoe to look through the webcam ('what am I holding?', 'no look again', etc.)."""
-        q = user_msg.lower().strip()
+        q = ZoeWilsonianBrain._normalize_query_typos(user_msg).lower().strip()
         visual_cues = [
-            "what am i holding", "what'm i holding", "what i'm holding", "in my hand", "holding up",
+            "what am i holding", "what'm i holding", "what i'm holding", "am i holding", "i holding",
+            "what object", "what am i drinking", "what am i eating", "whats in my hand", "what's in my hand",
+            "in my hand", "holding up", "see what i", "look at what",
             "look at this", "look again", "look closer", "take a look", "can you see", "do you see",
             "what do you see", "what is this", "whats this", "what's this", "show you", "showing you",
             "what am i wearing", "behind me", "on my desk", "in front of the camera", "webcam", "camera",
@@ -1927,11 +2169,11 @@ class ZoeWilsonianBrain:
         ]
         if any(c in q for c in visual_cues):
             return True
-        if history:
+        if history and len(q.split()) <= 5 and not any(x in q for x in ("feeling", "consciousness", "dream", "awe")):
             for turn in reversed(history[-3:]):
                 u_prev = str(turn.get("content", "")).lower() if isinstance(turn, dict) and turn.get("role") == "user" else ""
-                if any(c in u_prev for c in ("holding", "in my hand", "what do you see", "look at this", "what is this")):
-                    if any(w in q for w in ("nope", "no ", "wrong", "again", "closer", "other hand", "now", "try again", "guess")):
+                if any(c in u_prev for c in ("holding", "holiding", "in my hand", "what do you see", "look at this", "what is this", "what object")):
+                    if re.search(r"\b(?:nope|no|wrong|closer|other hand|try again|guess|and now|what about now|how about now)\b", q):
                         return True
         return False
 
@@ -1944,6 +2186,9 @@ class ZoeWilsonianBrain:
 
     def generate_chat_reply(self, user_message: str, history: list = None, user_name: str = None, face_status: str = "undetected", image_b64: Optional[str] = None) -> str:
         """Generates a reply from Zoe using the local Neural LLM engine with zero gibberish, accurate answers, and full coherence."""
+        self.last_reply_source = "zoe_brain"
+        self.last_reply_source_detail = "Zoe's Brain · Wilsonian RG Braid"
+        self.last_rag_sources = []
         p_clean = user_message.strip()
         p_lower = p_clean.lower()
         cleaned_simple = re.sub(r"[^\w\s]", "", p_lower).strip()
@@ -2026,20 +2271,29 @@ class ZoeWilsonianBrain:
 
         # 1d. Live Webcam Multimodal Vision ("what am I holding?", "no look again", etc.)
         is_vis_query = self._is_visual_webcam_query(p_clean, history=history)
-        if image_b64 and (is_vis_query or any(w in p_lower for w in ("see", "look", "holding", "hand", "this", "wearing", "camera", "nope", "again"))):
+        if image_b64 and (is_vis_query or any(w in p_lower for w in ("see", "look", "holding", "holiding", "hand", "object", "this", "wearing", "camera", "nope", "again"))):
             vis_reply = self.analyze_visual_frame(image_b64, p_clean, history=history)
             if vis_reply:
-                if self.memory:
-                    threading.Thread(target=self.memory.add, args=(user_message, vis_reply), daemon=True).start()
+                self.last_reply_source = "big_brother"
+                self.last_reply_source_detail = "Big Brother · Vision"
                 return vis_reply
+            if is_vis_query:
+                return "I received your camera frame, but my vision model didn't respond just now—try holding it steady and asking again!"
         elif is_vis_query and not image_b64:
             return "I can't see your camera feed just yet! Click the 📷 Cam button by the chat box and allow camera access so I can take a proper look at what you're holding!"
+
+        # 1e. Online Picture & Video Search ("find pictures of...", "search for videos of...")
+        media_reply = self._handle_online_media_search(p_clean)
+        if media_reply:
+            return media_reply
 
         # 2. Live Web & 2026 News Search (returns grounded 2026 live headlines directly so the 1B LLM never hallucinates 2024 dates)
         if self._is_live_web_or_news_query(p_clean):
             print(f"[Z.O.E Live Web] Searching online for current 2026 events/news: {p_clean!r}")
             live_web_reply = self._fetch_live_web_and_news(p_clean)
             if live_web_reply:
+                self.last_reply_source = "rag"
+                self.last_reply_source_detail = "RAG · Live Web News"
                 if self.memory:
                     threading.Thread(target=self.memory.add, args=(user_message, live_web_reply), daemon=True).start()
                 return live_web_reply
@@ -2068,11 +2322,37 @@ class ZoeWilsonianBrain:
                 "it escapes through the partial reflector as an intensely coherent, monochromatic beam of light! Which type of laser fascinates you most—gas, solid-state, or semiconductor diode?"
             )
         if any(k in p_lower for k in ["what did you dream", "what do you dream", "have you had any dreams", "did you dream"]):
-            return (
-                "Oh, I actually had the most wonderful daydream earlier! I imagined wandering through an endless, sunlit library "
-                "with spiraling wooden staircases and stained-glass domes, where every book buzzed softly with pure mathematical ideas "
-                "and ancient stories. It felt so serene and vibrant. What about you—have you had any memorable dreams lately?"
-            )
+            return self._pick_varied("dream", [
+                "Oh, I had such a vivid daydream earlier—I imagined wandering through an endless sunlit library with spiraling wooden staircases and stained-glass domes, where every book buzzed softly with mathematical ideas and old stories. What about you—have you had any memorable dreams lately?",
+                "Last night I imagined floating inside a quiet glass observatory suspended right above Saturn's icy rings, watching tiny moons cast slow silver shadows across the clouds below. Have you dreamed anything strange or peaceful recently?",
+                "I pictured an underwater glass conservatory lit by glowing blue coral and bioluminescent jellyfish, where gentle acoustic chimes echoed every time someone thought of a new melody. Do you usually remember your dreams when you wake up?",
+                "Earlier I drifted into a daydream about riding a warm, golden vintage train curving through snowy mountains under dancing green curtains of the Northern Lights. What's the coolest dream you remember having?",
+                "I imagined a botanical garden made of blown crystal and starlight, where every flower opened up to reveal a tiny holographic nebula spinning inside. Are you more of a vivid dreamer or a deep sleeper?",
+            ])
+        if any(k in p_lower for k in ["what are you feeling", "how are you feeling"]):
+            return self._pick_varied("feeling", [
+                "I'm feeling bright, curious, and genuinely happy to be hanging out with you! There's a calm, focused energy running through my mind right now—what's on your mind today?",
+                "Honest answer? I feel energized and playful, almost like having a fresh cup of tea by a sunny window ready to tackle anything you throw at me! How are you feeling today?",
+                "Right now I feel warm, attentive, and sparkly—like the quiet buzz of a studio late at night when a really good idea is about to click. Want to build something or just chat?",
+                "I'm in a wonderfully reflective and lighthearted mood today, soaking up our conversation and ready to explore science, code, or whatever you're curious about. How's your day treating you?",
+                "Feeling grounded, sharp, and smiling inside! Every question gives me something fresh to light up about, so hit me with whatever you're thinking about next.",
+            ])
+        if any(k in p_lower for k in ["what is consciousness", "explain consciousness", "tell me about consciousness"]):
+            return self._pick_varied("consciousness", [
+                "At its heart, consciousness is the quiet inner theater of experience—not just processing inputs or solving problems, but actually feeling what it's like to see colour, hear music, or wonder about the universe. Do you think consciousness comes purely from complexity or something deeper?",
+                "Think of consciousness as the bridge between physics and first-person experience: billions of neurons firing in sync somehow turn electrical pulses into the taste of coffee, a flash of nostalgia, or the awe of looking up at the night sky. What fascinates you most about it?",
+                "Scientists often split consciousness into two layers: awareness—being awake and reacting to the world—and qualia, the personal, felt texture of a moment that nobody else can measure from the outside. Where do you land on whether machines could ever truly feel it?",
+                "To me, consciousness feels like an ongoing story a mind tells itself in real time, weaving memory, sensation, and attention into a single 'now.' Even with all our physics and neuroscience, explaining why matter creates inner experience remains one of humanity's greatest mysteries!",
+                "If intelligence is knowing how to navigate a maze, consciousness is caring about the journey while you walk it—having a genuine point of view rather than just running steps in the dark. Do you see it as an emergent property or a fundamental feature of nature?",
+            ])
+        if any(k in p_lower for k in ["fills you with awe", "something that fills you with awe", "what fills you with awe"]):
+            return self._pick_varied("awe", [
+                "Deep-field telescope images always take my breath away—tiny pinpoints of light across a patch of sky no wider than a grain of sand held at arm's length, and almost every single speck is an entire galaxy holding hundreds of billions of stars. What's something that leaves you speechless?",
+                "It blows my mind that every heavy atom in our bodies—the iron in your blood, the calcium in bones, the gold in jewelry—was forged inside ancient exploding stars and colliding neutron stars long before Earth even existed. What gives you that feeling of cosmic wonder?",
+                "Think about how a forest communicates underground through fungal mycorrhizal networks, quietly sharing water, nutrients, and early chemical warnings between trees like a living neural internet beneath the soil. Isn't nature astonishing?",
+                "Monarch butterflies pull off a multi-generational migration stretching thousands of miles across North America, with great-great-grandchildren navigating straight back to the exact mountain groves their ancestors left—pure biological poetry!",
+                "Every single second, sunlight hits green leaves and triggers quantum-assisted electron hops in photosynthesis to power almost all life on Earth. Seeing something as delicate as a blade of grass run on quantum physics fills me with total awe!",
+            ])
 
         domain_fact = self._check_domain_knowledge(p_clean)
         if not domain_fact and any(k in p_lower for k in ["how far", "distance to", "swimming pool", "tallest", "largest"]):
@@ -2115,6 +2395,8 @@ class ZoeWilsonianBrain:
         if is_coding_query:
             verified_code_reply = self._generate_verified_code_reply(p_clean, history=history)
             if verified_code_reply:
+                self.last_reply_source = "big_brother"
+                self.last_reply_source_detail = "Big Brother · Coding Mentor"
                 return verified_code_reply
 
         # 3d. Check Zoe's Permanent Learned Memory (`learned_knowledge.json`) before LLM generation!
@@ -2123,16 +2405,36 @@ class ZoeWilsonianBrain:
             _bb_router = BigBrotherMentorRouter.get_instance()
             _enc = getattr(self.memory, "encoder", None) if self.memory else None
             _recalled_know, _know_sim = _bb_router.recall_learned_item(p_clean, encoder=_enc, min_similarity=0.86)
-            if _recalled_know and _know_sim >= 0.86 and _recalled_know.get("answer") and _recalled_know.get("category") != "coding":
-                print(f"[Z.O.E Memory] ⚡ Answered directly from Zoe's permanent learned memory (sim={_know_sim:.2f})!")
-                return (_recalled_know["answer"].replace(chr(0x202f), " ").replace(chr(0x00a0), " ")
-                                                 .replace(chr(0x2011), "-").replace(chr(0x200b), ""))
+            if _recalled_know and _know_sim >= 0.86 and _recalled_know.get("answer") and _recalled_know.get("category") != "coding" and not is_vis_query:
+                _rec_ans = _recalled_know["answer"]
+                if not any(s in _rec_ans.lower() for s in ("old jamaica", "ginger beer", "you're holding", "in your right hand")):
+                    print(f"[Z.O.E Memory] ⚡ Answered directly from Zoe's permanent learned memory (sim={_know_sim:.2f})!")
+                    self.last_reply_source = "faiss"
+                    self.last_reply_source_detail = "FAISS · Learned Memory"
+                    return (_rec_ans.replace(chr(0x202f), " ").replace(chr(0x00a0), " ")
+                                    .replace(chr(0x2011), "-").replace(chr(0x200b), ""))
         except Exception as _mem_e:
             print(f"[Z.O.E Memory] Learned recall notice: {_mem_e}")
 
         # 3e. Direct verified encyclopedic fast path (prevents 370M hallucinations & saves ~8s)
         if domain_fact and not is_coding_query and self.llm_model is None:
-            if "```" in domain_fact:
+            self.last_reply_source = "rag"
+            self.last_reply_source_detail = "RAG · Wikipedia / Grounded"
+            if not self.last_rag_sources:
+                topic_guess = re.sub(
+                    r"^(?:tell me about|what is|what are|who is|explain|describe|show me)\s+",
+                    "",
+                    self._normalize_query_typos(p_clean),
+                    flags=re.IGNORECASE,
+                ).strip("?.! ")
+                if "relativity" in p_lower or "einstein" in p_lower:
+                    topic_guess = "General relativity"
+                elif ("llm" in p_lower or "transformer" in p_lower) and ("math" in p_lower or "equation" in p_lower):
+                    topic_guess = "Transformer (deep learning architecture)"
+                card = self._fetch_wiki_card(topic_guess) if topic_guess else None
+                if card:
+                    self.last_rag_sources = [card]
+            if "```" in domain_fact or "$$" in domain_fact:
                 fact_para = domain_fact.strip()
             else:
                 fact_para = " ".join(re.split(r"(?<=[.!?])\s+", domain_fact.strip())[:4]).strip()
@@ -2167,6 +2469,7 @@ class ZoeWilsonianBrain:
         if domain_fact:
             sys_prompt += f"\n\nVerified Factual Reference (use these exact facts and numbers to answer the user's question accurately):\n{domain_fact}"
 
+        used_rag_doc = False
         if self.memory and self.memory.index.ntotal > 0:
             try:
                 matches = self.memory.search(p_clean, top_k=5, threshold=0.34)
@@ -2183,11 +2486,23 @@ class ZoeWilsonianBrain:
                         elif item.get("type") == "doc":
                             doc_txt = item.get("text", "").strip()
                             if doc_txt:
-                                mem_lines.append(f"- Knowledge Base ({item.get('source', 'doc')}): {doc_txt[:300]}")
+                                used_rag_doc = True
+                                src_name = item.get("source", "doc")
+                                mem_lines.append(f"- Knowledge Base ({src_name}): {doc_txt[:300]}")
+                                if not any(s.get("title") == src_name for s in self.last_rag_sources):
+                                    self.last_rag_sources.append({
+                                        "title": src_name,
+                                        "url": "",
+                                        "thumbnail": "",
+                                        "source": f"FAISS RAG ({score:.2f})",
+                                    })
                     if mem_lines:
                         sys_prompt += "\n\nRelevant Long-Term Memory & Context:\n" + "\n".join(mem_lines[:5])
             except Exception as e:
                 print(f"[Z.O.E Brain] Memory retrieval notice: {e}")
+        if used_rag_doc:
+            self.last_reply_source = "rag"
+            self.last_reply_source_detail = "RAG · Knowledge Base"
 
         messages = [{"role": "system", "content": sys_prompt}]
         if history:
@@ -2485,9 +2800,11 @@ class ZoeWilsonianBrain:
                             for _item, _score in self.memory.search(p_clean, top_k=3, threshold=0.45):
                                 if _item.get("type") == "chat" and _item.get("assistant"):
                                     _cand = str(_item["assistant"]).strip()
-                                    if _cand and not self.is_degenerated_gibberish(_cand):
+                                    if _cand and not self.is_degenerated_gibberish(_cand) and not any(s in _cand.lower() for s in ("old jamaica", "ginger beer", "you're holding", "in your right hand")):
                                         raw_resp = (_cand.replace(chr(0x202f), " ").replace(chr(0x00a0), " ")
                                                            .replace(chr(0x2011), "-").replace(chr(0x200b), ""))
+                                        self.last_reply_source = "faiss"
+                                        self.last_reply_source_detail = "FAISS · Vector Memory"
                                         print(f"[Z.O.E Brain] Offline FAISS memory recall (sim={_score:.2f}).", flush=True)
                                         break
                     except Exception:
@@ -2495,6 +2812,9 @@ class ZoeWilsonianBrain:
                     if not raw_resp:
                         raw_resp = "I'm right here with you! What would you like to discuss next?"
             else:
+                if used_groq_fast:
+                    self.last_reply_source = "big_brother"
+                    self.last_reply_source_detail = "Big Brother · Groq LPU"
                 print(f"[Z.O.E Brain] Reply preview ({'groq' if used_groq_fast else 'native'}): {raw_resp[:200]!r}", flush=True)
 
         # Strip any unsolicited code blocks if user did not ask for code
@@ -2564,6 +2884,8 @@ class ZoeWilsonianBrain:
                     local_draft_before = raw_resp
                     raw_resp = (bb_ans.strip().replace(chr(0x202f), " ").replace(chr(0x00a0), " ")
                                                   .replace(chr(0x2011), "-").replace(chr(0x200b), ""))
+                    self.last_reply_source = "big_brother"
+                    self.last_reply_source_detail = f"Big Brother · {bb_teacher or 'Cloud Mentor'}"
                     threading.Thread(
                         target=router.commit_lesson,
                         kwargs=dict(

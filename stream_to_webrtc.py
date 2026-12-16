@@ -36,7 +36,7 @@ _f5_tts_model = None
 # F5 inference is not re-entrant: concurrent calls corrupt the diffusion sampler and
 # fight for VRAM, so all clone synthesis is serialized through this lock.
 _f5_lock = threading.Lock()
-_default_voice = "en-US-AvaMultilingualNeural"  # Default warm conversational Maple-style voice (switchable live via UI dropdown!)
+_default_voice = "en-US-AvaNeural"  # Default warm conversational Maple-style voice (switchable live via UI dropdown!)
 _maple_turn_idx = 0
 
 _BASE_DIR = os.path.dirname(os.path.abspath(__file__))
@@ -70,7 +70,7 @@ def get_f5tts_model():
             _f5_tts_model = None
     return _f5_tts_model
 
-def synthesize_edge_tts_pcm(clean: str, voice: str = "en-US-AvaMultilingualNeural") -> Optional[bytes]:
+def synthesize_edge_tts_pcm(clean: str, voice: str = "en-US-AvaNeural") -> Optional[bytes]:
     """Synthesizes studio-grade neural speech via Edge TTS decoded into 24kHz 16-bit PCM."""
     try:
         import edge_tts
@@ -78,7 +78,7 @@ def synthesize_edge_tts_pcm(clean: str, voice: str = "en-US-AvaMultilingualNeura
         import concurrent.futures
 
         async def _gen():
-            if voice in ("en-US-AvaMultilingualNeural", "en-US-EmmaMultilingualNeural"):
+            if voice in ("en-US-AvaNeural", "en-US-EmmaNeural", "en-US-AvaMultilingualNeural", "en-US-EmmaMultilingualNeural"):
                 c = edge_tts.Communicate(clean, voice, rate="+3%", pitch="+1Hz")
             else:
                 c = edge_tts.Communicate(clean, voice)
@@ -164,6 +164,9 @@ def _clean_text(text: str) -> str:
     # Expand Latin abbreviations so TTS speaks smoothly without choppy pauses on periods
     text = re.sub(r'\bi\.e\.\s*,?', 'that is, ', text, flags=re.IGNORECASE)
     text = re.sub(r'\be\.g\.\s*,?', 'for example, ', text, flags=re.IGNORECASE)
+    # Strip multi-term display math blocks ($$...$$ and \[...\]) so TTS speaks plain English prose cleanly
+    text = re.sub(r'\$\$[\s\S]*?\$\$', ' ', text)
+    text = re.sub(r'\\\[[\s\S]*?\\\]', ' ', text)
     # Convert common LaTeX math symbols into natural spoken English
     latex_spoken = [
         (r'\\iff\b', ' if and only if '),
@@ -254,7 +257,7 @@ def synthesize_local_pcm(text: str, voice: str = "en-US-AriaNeural") -> Optional
     kokoro_to_edge = {
         "bf_emma": "en-GB-SoniaNeural",
         "bf_isabella": "en-GB-LibbyNeural",
-        "af_heart": "en-US-AvaMultilingualNeural",
+        "af_heart": "en-US-AvaNeural",
         "af_bella": "en-US-AriaNeural",
         "af_nicole": "en-US-JennyNeural",
         "af_sarah": "en-US-AvaNeural",
@@ -267,9 +270,9 @@ def synthesize_local_pcm(text: str, voice: str = "en-US-AriaNeural") -> Optional
     use_kokoro_direct = (not use_f5) and (voice in kokoro_voices) and (get_kokoro_pipeline() is not None)
     if not use_f5 and not use_kokoro_direct:
         if voice in kokoro_voices:
-            edge_voice = kokoro_to_edge.get(voice, "en-US-AvaMultilingualNeural")
+            edge_voice = kokoro_to_edge.get(voice, "en-US-AvaNeural")
         else:
-            edge_voice = voice if ("Neural" in str(voice)) else "en-US-AvaMultilingualNeural"
+            edge_voice = voice if ("Neural" in str(voice)) else "en-US-AvaNeural"
         t0 = time.time()
         pcm = synthesize_edge_tts_pcm(clean, voice=edge_voice)
         if not pcm:
@@ -447,7 +450,7 @@ def _apply_maple_backchannel(speech_text: str, user_prompt: str = "") -> str:
     return cue + body
 
 
-def _prepare_speech_with_laughter(text: str, voice: str = "en-US-AvaMultilingualNeural", user_prompt: str = "") -> Optional[bytes]:
+def _prepare_speech_with_laughter(text: str, voice: str = "en-US-AvaNeural", user_prompt: str = "") -> Optional[bytes]:
     """Detects humor/laughter via LaughterEngine, synthesizes speech, and places authentic 24kHz laughter PCM naturally."""
     laugh_pcm = None
     speech_text = text
