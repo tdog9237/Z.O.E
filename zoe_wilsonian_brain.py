@@ -265,6 +265,39 @@ class ZoeWilsonianBrain:
         self.llm_model = None
         self.llm_tokenizer = None
         self.llm_bad_words_ids = []
+        self.ionic_coupling_active = False
+        self.ionic_coupling_info = None
+        use_coupling = os.environ.get("ZOE_USE_IONIC_COUPLING", "0").strip().lower() in ("1", "true", "yes", "on")
+        _script_dir = os.path.dirname(os.path.abspath(__file__))
+        _coupling_candidates = [
+            os.environ.get("ZOE_IONIC_COUPLING_PATH", ""),
+            os.path.join(os.path.dirname(checkpoint), "zoe_coupling.pt"),
+            os.path.join(os.path.dirname(checkpoint), "gated_coupling", "zoe_coupling.pt"),
+            "/app/brain_engine/zoe_coupling.pt",
+            os.path.join(_script_dir, "models", "gated_coupling", "zoe_coupling.pt"),
+            os.path.join(_script_dir, "brain_engine", "zoe_coupling.pt"),
+        ]
+        _coupling_path = next((p for p in _coupling_candidates if p and os.path.isfile(p)), None)
+        if _coupling_path:
+            try:
+                from brain_engine.zoe_gated_coupling import load_coupling_adapter
+                _cinfo = load_coupling_adapter(self.model, _coupling_path, enabled=use_coupling)
+                self.ionic_coupling_active = bool(use_coupling)
+                self.ionic_coupling_info = _cinfo
+                if use_coupling:
+                    print(
+                        f"[Z.O.E Brain] 🧬 PROMETHEUS Ionic Reservoir GatedCouplingAdapter ACTIVE "
+                        f"(step={_cinfo.get('step')}, {_cinfo['params']/1e6:.2f}M params, n_groups={_cinfo['n_groups']})",
+                        flush=True,
+                    )
+                else:
+                    print(
+                        f"[Z.O.E Brain] 🧬 PROMETHEUS Ionic Reservoir GatedCouplingAdapter loaded in STANDBY "
+                        f"(OFF by default; toggle via POST /api/ionic-coupling or ZOE_USE_IONIC_COUPLING=1)",
+                        flush=True,
+                    )
+            except Exception as _ce:
+                print(f"[Z.O.E Brain] ⚠️ Ionic coupling adapter load skipped ({_ce}); continuing with base weights.", flush=True)
         total_params = sum(p.numel() for p in self.model.parameters())
         self.checkpoint_name = os.path.basename(checkpoint)
         self.native_params = total_params
@@ -273,6 +306,22 @@ class ZoeWilsonianBrain:
             f"({os.path.basename(checkpoint)}, {total_params/1e9:.2f}B params) in {time.time()-t0:.1f}s.",
             flush=True,
         )
+
+    def set_ionic_coupling(self, enabled: bool) -> bool:
+        """Enable or disable attached PROMETHEUS GatedCouplingAdapter layers at runtime."""
+        if self.model is None:
+            return False
+        try:
+            from brain_engine.zoe_gated_coupling import set_coupling_enabled
+            n = set_coupling_enabled(self.model, bool(enabled))
+            if n <= 0:
+                return False
+            self.ionic_coupling_active = bool(enabled)
+            if isinstance(self.ionic_coupling_info, dict):
+                self.ionic_coupling_info["enabled"] = bool(enabled)
+            return True
+        except Exception:
+            return False
 
     def _ensure_coder_model(self) -> bool:
         """Lazy-loads deepseek-coder-1.3b-instruct in 4-bit NF4 (~0.97 GB VRAM) for rock-solid code generation."""
@@ -2002,7 +2051,7 @@ class ZoeWilsonianBrain:
                 "tell me more", "more about that", "more about it",
                 "explain more", "expand on", "go on", "what else",
             ))
-            _has_wh = bool(re.search(r"\b(what|who|where|when|why|how|which)\b", _low_clean))
+            _has_wh = bool(re.search(r"\b(what|whats|who|where|when|why|how|which)\b", _low_clean))
             _has_verb = bool(re.search(
                 r"\b(is|are|was|were|do|does|did|can|could|will|would|tell|give|show|"
                 r"explain|describe|list|name|say|write|help|make|create)\b", _low_clean))
