@@ -267,7 +267,7 @@ class ZoeWilsonianBrain:
         self.llm_bad_words_ids = []
         self.ionic_coupling_active = False
         self.ionic_coupling_info = None
-        use_coupling = os.environ.get("ZOE_USE_IONIC_COUPLING", "0").strip().lower() in ("1", "true", "yes", "on")
+        use_coupling = os.environ.get("ZOE_USE_IONIC_COUPLING", "1").strip().lower() in ("1", "true", "yes", "on")
         _script_dir = os.path.dirname(os.path.abspath(__file__))
         _coupling_candidates = [
             os.environ.get("ZOE_IONIC_COUPLING_PATH", ""),
