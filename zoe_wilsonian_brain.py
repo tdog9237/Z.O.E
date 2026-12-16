@@ -2323,7 +2323,7 @@ class ZoeWilsonianBrain:
         needs_big_brother = False
         _has_cloud_bb_key = any(
             os.environ.get(k, "").strip()
-            for k in ("NVIDIA_API_KEY", "OPENROUTER_API_KEY", "OPENCODE_API_KEY", "GROQ_API_KEY", "BYOK_OPENAIAPI")
+            for k in ("NVIDIA_API_KEY", "OPENROUTER_API_KEY", "OPENCODE_ZEN_API", "OPENCODE_API_KEY", "GROQ_API_KEY", "BYOK_OPENAIAPI")
         )
         if not domain_fact and not used_groq_fast and _has_cloud_bb_key and os.environ.get("ZOE_DISABLE_BIG_BROTHER", "0") != "1":
             if any(c in raw_resp.lower() for c in uncertainty_cues) or self.is_degenerated_gibberish(raw_resp):

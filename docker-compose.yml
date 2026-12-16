@@ -12,6 +12,15 @@ services:
       - PYTHONUNBUFFERED=1
       - HF_TOKEN=${HF_TOKEN:-}
       - GROQ_API_KEY=${GROQ_API_KEY:-}
+      - NVIDIA_API_KEY=${NVIDIA_API_KEY:-}
+      - OPENROUTER_API_KEY=${OPENROUTER_API_KEY:-}
+      - OPENCODE_ZEN_API=${OPENCODE_ZEN_API:-}
+      - GEMINI_API_KEY=${GEMINI_API_KEY:-}
+      - IBM_QUANTUM_KEY=${IBM_QUANTUM_KEY:-}
+      - PHASED_CORTEX_API=${PHASED_CORTEX_API:-}
+      - ZOE_DISABLE_BIG_BROTHER=${ZOE_DISABLE_BIG_BROTHER:-0}
+      - ZOE_DISABLE_GROQ_FAST=${ZOE_DISABLE_GROQ_FAST:-0}
+      - ZOE_USE_IONIC_COUPLING=${ZOE_USE_IONIC_COUPLING:-1}
       - HF_HOME=/opt/hf-cache
       - ZOE_PORT=5000
       - ZOE_MODEL_PATH=/app/models
@@ -21,7 +30,7 @@ services:
       - ZOE_USE_NATIVE_MODEL=1
       - AVTR1_PCM_HOST=avtr1-full
       - AVTR_RENDERER_URL=http://avtr1-full:8000
-      - AVTR_VIDEO_DELAY_FRAMES=4
+      - AVTR_VIDEO_DELAY_FRAMES=0
     volumes:
       # Your custom skills folder — edit/add *_skill.py here!
       - ./skills:/app/skills
@@ -57,7 +66,7 @@ services:
       - PYTHONUNBUFFERED=1
       - HF_TOKEN=${HF_TOKEN:-}
       - AVTR_ONLY_AVATARS=maria,zoe
-      - AVTR_VIDEO_DELAY_FRAMES=4
+      - AVTR_VIDEO_DELAY_FRAMES=0
     volumes:
       - avtr1_artifacts:/var/lib/avtr1/artifacts
     ports:
