@@ -211,13 +211,13 @@
     #chat {
       flex: 1;
       overflow-y: auto;
-      padding: 22px 20px;
+      padding: 22px 28px;
       display: flex;
       flex-direction: column;
       gap: 14px;
       scroll-behavior: smooth;
       width: 100%;
-      max-width: 800px;
+      max-width: 1080px;
     }
 
     #chat::-webkit-scrollbar {
@@ -283,6 +283,19 @@
       padding: 12px 16px;
       font-size: 15px;
       line-height: 1.6;
+      overflow-wrap: break-word;
+      word-wrap: break-word;
+    }
+
+    .msg.poly .msg-body {
+      flex: 1;
+      min-width: 0;
+      max-width: calc(100% - 46px);
+    }
+
+    .msg.user .msg-body {
+      max-width: 80%;
+      min-width: 0;
     }
 
     .msg.poly .bubble {
@@ -291,6 +304,9 @@
       box-shadow: none;
       padding: 5px 0;
       width: 100%;
+      max-width: 100%;
+      min-width: 0;
+      box-sizing: border-box;
     }
 
     .msg.user .bubble {
@@ -299,7 +315,17 @@
       border-radius: 24px;
       box-shadow: none;
       padding: 12px 20px;
-      max-width: 70%;
+      max-width: 100%;
+      min-width: 0;
+      box-sizing: border-box;
+    }
+
+    .msg-text {
+      width: 100%;
+      max-width: 100%;
+      min-width: 0;
+      overflow-wrap: break-word;
+      word-wrap: break-word;
     }
 
     .meta {
@@ -357,7 +383,7 @@
     }
 
     #input-area {
-      padding: 14px 20px 26px 20px;
+      padding: 14px 28px 26px 28px;
       background: transparent;
       border: none;
       display: flex;
@@ -366,7 +392,7 @@
       align-items: center;
       flex-shrink: 0;
       width: 100%;
-      max-width: 820px;
+      max-width: 1100px;
       position: relative;
     }
 
@@ -544,9 +570,12 @@
       background: rgba(124, 106, 247, .1);
     }
 
-    /* Code Blocks with Top-Right Copy Button */
+    /* Code Blocks with Top-Right Run & Copy Buttons */
     .code-block-wrap {
       position: relative;
+      width: 100%;
+      max-width: 100%;
+      box-sizing: border-box;
       background: #09090d;
       border: 1px solid rgba(179, 136, 255, 0.42);
       border-radius: 10px;
@@ -560,6 +589,9 @@
       display: flex;
       align-items: center;
       justify-content: space-between;
+      gap: 8px;
+      flex-wrap: nowrap;
+      min-width: 0;
       padding: 7px 12px;
       background: #13131d;
       border-bottom: 1px solid rgba(179, 136, 255, 0.25);
@@ -573,10 +605,48 @@
       text-transform: uppercase;
       letter-spacing: 0.8px;
       color: #00E5FF;
+      flex-shrink: 0;
+    }
+
+    .code-header-actions {
+      display: inline-flex;
+      align-items: center;
+      gap: 6px;
+      flex-shrink: 0;
+      margin-left: auto;
+    }
+
+    .code-run-btn {
+      display: inline-flex;
+      align-items: center;
+      gap: 4px;
+      background: #059669;
+      border: 1px solid #34d399;
+      color: #ffffff;
+      border-radius: 6px;
+      padding: 4px 10px;
+      font-size: 11.5px;
+      font-weight: 600;
+      font-family: 'Inter', sans-serif;
+      white-space: nowrap;
+      flex-shrink: 0;
+      cursor: pointer;
+      transition: all .15s ease;
+      box-shadow: 0 2px 8px rgba(5, 150, 105, 0.35);
+    }
+
+    .code-run-btn:hover:not(:disabled) {
+      background: #10b981;
+      border-color: #6ee7b7;
+      transform: translateY(-1px);
+    }
+
+    .code-run-btn:disabled {
+      opacity: 0.65;
+      cursor: wait;
     }
 
     .code-copy-btn {
-      margin-left: auto;
       display: inline-flex;
       align-items: center;
       gap: 5px;
@@ -584,13 +654,58 @@
       border: 1px solid #a78bfa;
       color: #ffffff;
       border-radius: 6px;
-      padding: 4px 11px;
+      padding: 4px 10px;
       font-size: 11.5px;
       font-weight: 600;
       font-family: 'Inter', sans-serif;
+      white-space: nowrap;
+      flex-shrink: 0;
       cursor: pointer;
       transition: all .15s ease;
       box-shadow: 0 2px 8px rgba(109, 40, 217, 0.4);
+    }
+
+    .code-output-box {
+      background: #05070c;
+      border-top: 1px solid rgba(52, 211, 153, 0.35);
+      padding: 10px 14px;
+      font-family: Consolas, 'Courier New', monospace;
+      font-size: 12.5px;
+      line-height: 1.5;
+      color: #e2e8f0;
+    }
+
+    .code-output-box.err {
+      border-top-color: rgba(248, 113, 113, 0.45);
+    }
+
+    .code-output-head {
+      font-family: 'Inter', sans-serif;
+      font-size: 11px;
+      font-weight: 600;
+      margin-bottom: 6px;
+      color: #34d399;
+    }
+
+    .code-output-box.err .code-output-head {
+      color: #fca5a5;
+    }
+
+    .code-output-pre {
+      margin: 0;
+      padding: 0;
+      white-space: pre-wrap;
+      word-break: break-word;
+      overflow-x: auto;
+      color: #f8fafc;
+    }
+
+    .code-output-err {
+      margin: 4px 0 0;
+      padding: 0;
+      white-space: pre-wrap;
+      word-break: break-word;
+      color: #fca5a5;
     }
 
     .code-copy-btn:hover {
@@ -686,6 +801,10 @@
       style="margin-left:auto; margin-right:10px; padding:6px 12px; border-radius:8px; background:rgba(0,229,255,0.15); border:1px solid var(--accent); color:var(--accent); font-weight:600; font-size:12px; display:flex; align-items:center; gap:6px; cursor:pointer;"
       title="View Active Student Skills">⚡ Skills (4)</button>
     <select id="voice-select" onchange="onVoiceChanged(this.value)" title="Choose Zoe's Voice & Accent">
+      <optgroup label="Maple-Style Conversational (Recommended)">
+        <option value="en-US-AvaMultilingualNeural" selected>🍁 Ava — Maple Style (Warm &amp; Expressive)</option>
+        <option value="en-US-EmmaMultilingualNeural">✨ Emma — Maple Style (Breezy &amp; Conversational)</option>
+      </optgroup>
       <optgroup label="Australian">
         <option value="en-AU-NatashaNeural">🇦🇺 Natasha (Australian)</option>
       </optgroup>
@@ -1130,7 +1249,7 @@
       if (!codeEl) return;
       let raw = (codeEl.textContent || '').replace(/^```[a-zA-Z0-9_+-]*\r?\n?/, '').replace(/\r?\n?```\s*$/, '');
       const showDone = () => {
-        const prev = btn.dataset.origLabel || '📋 Copy Code';
+        const prev = btn.dataset.origLabel || btn.textContent || '📋 Copy';
         btn.dataset.origLabel = prev;
         btn.textContent = '✓ Copied!';
         btn.classList.add('copied');
@@ -1157,13 +1276,65 @@
       try { document.execCommand('copy'); if (cb) cb(); } catch (e) { }
       document.body.removeChild(ta);
     }
+    async function runCodeBlock(btn) {
+      const wrap = btn.closest('.code-block-wrap');
+      const codeEl = wrap ? wrap.querySelector('pre code') : null;
+      if (!codeEl || !wrap) return;
+      const raw = (codeEl.textContent || '').replace(/^```[a-zA-Z0-9_+-]*\r?\n?/, '').replace(/\r?\n?```\s*$/, '');
+      const prev = btn.dataset.origLabel || '▶ Run';
+      btn.dataset.origLabel = prev;
+      btn.disabled = true;
+      btn.textContent = '⏳ Running...';
+      let outBox = wrap.querySelector('.code-output-box');
+      if (!outBox) {
+        outBox = document.createElement('div');
+        wrap.appendChild(outBox);
+      }
+      outBox.className = 'code-output-box';
+      outBox.innerHTML = '<div class="code-output-head">Executing Python...</div>';
+      try {
+        const resp = await fetch('/api/run-python', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ code: raw })
+        });
+        const data = await resp.json();
+        const ok = !!data.ok;
+        outBox.className = ok ? 'code-output-box' : 'code-output-box err';
+        const statusText = ok
+          ? `Output (exit 0 · ${data.elapsed_ms || 0} ms)`
+          : `Error (exit ${data.returncode ?? 1} · ${data.elapsed_ms || 0} ms)`;
+        let html = `<div class="code-output-head">${escapeHtml(statusText)}</div>`;
+        if (data.stdout) {
+          html += `<pre class="code-output-pre">${escapeHtml(data.stdout)}</pre>`;
+        }
+        if (data.stderr || data.error) {
+          html += `<pre class="code-output-err">${escapeHtml(data.stderr || data.error)}</pre>`;
+        }
+        if (!data.stdout && !data.stderr && !data.error) {
+          html += `<pre class="code-output-pre">(Completed with no console output)</pre>`;
+        }
+        outBox.innerHTML = html;
+      } catch (err) {
+        outBox.className = 'code-output-box err';
+        outBox.innerHTML = `<div class="code-output-head">Execution failed</div><pre class="code-output-err">${escapeHtml(String(err))}</pre>`;
+      } finally {
+        btn.disabled = false;
+        btn.textContent = prev;
+        chatEl.scrollTop = chatEl.scrollHeight;
+      }
+    }
     function buildCodeBlockCard(lang, code) {
       const cleanLang = ((lang || '').trim() || 'python');
+      const isPy = /^(python|py)$/i.test(cleanLang);
       const stripped = String(code || '').replace(/^\r?\n/, '').replace(/\s+$/, '');
+      const runBtnHtml = isPy
+        ? `<button type="button" class="code-run-btn" onclick="runCodeBlock(this)" title="Run Python code">▶ Run</button>`
+        : '';
       return (
         `<div class="code-block-wrap">` +
         `<div class="code-block-header"><span class="code-lang-badge">${escapeHtml(cleanLang)}</span>` +
-        `<button type="button" class="code-copy-btn" onclick="copyCodeBlock(this)" title="Copy runnable code">📋 Copy Code</button></div>` +
+        `<div class="code-header-actions">${runBtnHtml}<button type="button" class="code-copy-btn" onclick="copyCodeBlock(this)" title="Copy runnable code">📋 Copy</button></div></div>` +
         `<pre><code>${escapeHtml(stripped)}</code></pre></div>`
       );
     }
@@ -1228,6 +1399,7 @@
       const meta = document.createElement('div'); meta.className = 'meta';
       meta.textContent = meta_extra || new Date().toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' });
       const inner = document.createElement('div');
+      inner.className = 'msg-body';
       inner.appendChild(bubble); inner.appendChild(meta);
       div.appendChild(ico); div.appendChild(inner);
       chatEl.appendChild(div); chatEl.scrollTop = chatEl.scrollHeight;
@@ -1512,12 +1684,12 @@
 
     function getSelectedVoice() {
       const sel = document.getElementById('voice-select');
-      return (sel && sel.value) ? sel.value : (localStorage.getItem('zoe_selected_voice') || 'en-AU-NatashaNeural');
+      return (sel && sel.value) ? sel.value : (localStorage.getItem('zoe_selected_voice_v2') || 'en-US-AvaMultilingualNeural');
     }
 
     async function onVoiceChanged(voiceId, skipPreview = false) {
       if (!voiceId) return;
-      localStorage.setItem('zoe_selected_voice', voiceId);
+      localStorage.setItem('zoe_selected_voice_v2', voiceId);
       const sel = document.getElementById('voice-select');
       if (sel && sel.value !== voiceId) sel.value = voiceId;
       try {
@@ -1528,11 +1700,11 @@
             voice: voiceId,
             avatar_mode: getAvatarMode(),
             preview: !skipPreview && !muted && getAvatarMode() === 'webrtc',
-            sample_text: "Hi there! How do you like my voice?"
+            sample_text: "Hmm, yeah — hey! How does this voice sound to you?"
           })
         });
         if (!skipPreview && !muted && ZOE_NATIVE_MODE) {
-          speakText("Hi there! How do you like my voice?");
+          speakText("Hmm, yeah — hey! How does this voice sound to you?");
         }
       } catch (e) {
         console.warn('[Voice] Failed to sync voice:', e);
@@ -1558,7 +1730,7 @@
 
     // Restore saved voice, avatar mode & A/V sync preferences on load (defaults to Real-Time 25fps WebRTC Stream + 120ms Balanced sync)
     (() => {
-      const savedVoice = localStorage.getItem('zoe_selected_voice') || 'en-AU-NatashaNeural';
+      const savedVoice = localStorage.getItem('zoe_selected_voice_v2') || 'en-US-AvaMultilingualNeural';
       const sel = document.getElementById('voice-select');
       if (sel) sel.value = savedVoice;
       const savedMode = localStorage.getItem('zoe_avatar_mode_v3') || 'webrtc';
@@ -1669,6 +1841,7 @@
           ico.textContent = '✦';
 
           const inner = document.createElement('div');
+      inner.className = 'msg-body';
           const bubble = document.createElement('div');
           bubble.className = 'bubble';
 

@@ -6,12 +6,14 @@ and dynamic skill capability manager.
 """
 
 import os
+import re
 import sys
 import time
 import json
 import base64
 import shutil
 import subprocess
+import tempfile
 import uuid
 import requests
 import numpy as np
@@ -65,13 +67,15 @@ MODEL_NAME = "Wilsonian Continuous RG Braid Apex (4K Context + FAISS RAG, GPU)"
 last_used_model = MODEL_NAME
 current_engine = "wilsonian"
 
-# Zoe's active voice (defaults to Australian 'en-AU-NatashaNeural', dynamically switchable from UI header dropdown!)
-ZOE_VOICE = os.environ.get("ZOE_VOICE", "en-AU-NatashaNeural")
+# Zoe's active voice (defaults to Maple-style 'en-US-AvaMultilingualNeural', dynamically switchable from UI header dropdown!)
+ZOE_VOICE = os.environ.get("ZOE_VOICE", "en-US-AvaMultilingualNeural")
 SPEAKING_UNTIL = 0.0
 INTERRUPT_EPOCH = 0
 VIDEO_DELAY_FRAMES = int(os.environ.get("AVTR_VIDEO_DELAY_FRAMES", "4"))
 
 SUPPORTED_EDGE_VOICES = {
+    "en-US-AvaMultilingualNeural",
+    "en-US-EmmaMultilingualNeural",
     "en-AU-NatashaNeural",
     "en-GB-SoniaNeural",
     "en-GB-LibbyNeural",
@@ -527,6 +531,47 @@ def chat():
     req_epoch = INTERRUPT_EPOCH
     context = {"history": conversation_history}
 
+    # 0. Explicit in-chat Python execution ("run python: ...", "run that", or fenced code + run)
+    chat_py = _extract_chat_python_command(user_message, history=conversation_history)
+    if chat_py:
+        exec_res = run_python_sandboxed(chat_py)
+        out_parts = []
+        if exec_res.get("stdout"):
+            out_parts.append(exec_res["stdout"].rstrip())
+        if exec_res.get("stderr"):
+            out_parts.append(exec_res["stderr"].rstrip())
+        combined_out = "\n".join(out_parts).strip() or "(No output printed)"
+        status_hdr = (
+            f"Ran Python cleanly in {exec_res.get('elapsed_ms', 0)} ms (exit code 0):"
+            if exec_res.get("ok")
+            else f"Python finished with exit code {exec_res.get('returncode')} in {exec_res.get('elapsed_ms', 0)} ms:"
+        )
+        reply_text = f"{status_hdr}\n\n```text\n{combined_out}\n```"
+        conversation_history.append({"role": "user", "content": user_message})
+        conversation_history.append({"role": "assistant", "content": reply_text})
+        last_used_model = "Python Sandbox"
+        if should_speak:
+            spoken_summary = (
+                f"Done! Your Python code finished cleanly in {exec_res.get('elapsed_ms', 0)} milliseconds."
+                if exec_res.get("ok")
+                else "Your Python script ran into an error — check the output box in chat for details."
+            )
+            video_url, video_job_id = dispatch_avatar_media(
+                spoken_summary, voice=voice, user_prompt=user_message, sync_video=sync_vid, epoch=req_epoch, avatar_id=avatar_id, bg_id=bg_id, local_hd=local_hd
+            )
+        else:
+            video_url, video_job_id = None, None
+        return jsonify({
+            "reply": reply_text,
+            "response": reply_text,
+            "model": last_used_model,
+            "skill": None,
+            "run_result": exec_res,
+            "avatar_url": "native",
+            "video_url": video_url,
+            "video_job_id": video_job_id,
+        })
+
     # 1. Check Student Skills first so any loaded skill works for both typed chat and voice
     skill_result = skill_manager.route_message(user_message, context=context)
     if skill_result:
@@ -944,6 +989,129 @@ def toggle_ionic_coupling():
         "ionic_coupling_active": bool(getattr(brain, "ionic_coupling_active", False)),
         "ionic_coupling_info": getattr(brain, "ionic_coupling_info", None),
     }), (200 if ok else 409)
+
+
+def run_python_sandboxed(code: str, timeout_sec: float = 10.0) -> dict:
+    """Execute user/Zoe Python snippets in an isolated temp dir with stripped secrets."""
+    src = str(code or "")
+    if not src.strip():
+        return {"ok": False, "returncode": 1, "stdout": "", "stderr": "No Python code provided.", "elapsed_ms": 0, "timed_out": False}
+    if len(src) > 50000:
+        return {"ok": False, "returncode": 1, "stdout": "", "stderr": "Code exceeds 50,000 character limit.", "elapsed_ms": 0, "timed_out": False}
+
+    safe_env = {
+        "PATH": os.environ.get("PATH", "/usr/local/bin:/usr/bin:/bin"),
+        "PYTHONIOENCODING": "utf-8",
+        "PYTHONUTF8": "1",
+        "MPLBACKEND": "Agg",
+        "SDL_VIDEODRIVER": "dummy",
+    }
+    t0 = time.time()
+    try:
+        with tempfile.TemporaryDirectory(prefix="zoe_run_") as tmp_dir:
+            script_path = os.path.join(tmp_dir, "script.py")
+            with open(script_path, "w", encoding="utf-8") as sf:
+                sf.write(src)
+            proc = subprocess.run(
+                [sys.executable, "-I", script_path],
+                cwd=tmp_dir,
+                env=safe_env,
+                capture_output=True,
+                text=True,
+                timeout=timeout_sec,
+            )
+            elapsed_ms = int((time.time() - t0) * 1000)
+            stdout = (proc.stdout or "")[:16000]
+            stderr = (proc.stderr or "")[:16000]
+            return {
+                "ok": proc.returncode == 0,
+                "returncode": proc.returncode,
+                "stdout": stdout,
+                "stderr": stderr,
+                "elapsed_ms": elapsed_ms,
+                "timed_out": False,
+            }
+    except subprocess.TimeoutExpired as te:
+        elapsed_ms = int((time.time() - t0) * 1000)
+        partial_out = (te.stdout.decode("utf-8", errors="ignore") if isinstance(te.stdout, bytes) else (te.stdout or ""))[:16000]
+        partial_err = (te.stderr.decode("utf-8", errors="ignore") if isinstance(te.stderr, bytes) else (te.stderr or ""))[:16000]
+        gui_hint = ""
+        if any(k in src for k in ("pygame", "tkinter", "while True")):
+            gui_hint = "\nNote: Interactive GUI/game loops (like Pygame or infinite loops) time out in the server sandbox — copy the code and run it locally on your desktop."
+        return {
+            "ok": False,
+            "returncode": -1,
+            "stdout": partial_out,
+            "stderr": (partial_err + f"\nTimed out after {timeout_sec:.0f}s.{gui_hint}").strip(),
+            "elapsed_ms": elapsed_ms,
+            "timed_out": True,
+        }
+    except Exception as exc:
+        return {
+            "ok": False,
+            "returncode": -1,
+            "stdout": "",
+            "stderr": str(exc),
+            "elapsed_ms": int((time.time() - t0) * 1000),
+            "timed_out": False,
+        }
+
+
+def _extract_chat_python_command(msg: str, history: list = None) -> Optional[str]:
+    """Extract Python code when the user explicitly asks Zoe to run/execute code in chat."""
+    if not msg:
+        return None
+    fenced = re.search(r"```(?:python|py)?[ \t]*\r?\n([\s\S]+?)```", msg, flags=re.IGNORECASE)
+    if fenced and re.search(r"\b(?:run|execute)\b", msg, flags=re.IGNORECASE):
+        return fenced.group(1).strip()
+    prefix_match = re.match(
+        r"^\s*(?:please\s+|can\s+you\s+|could\s+you\s+|zoe\s+)?"
+        r"(?:run|execute)\s+(?:(?:this|the|following)\s+)?(?:python(?:\s+code)?\s*)?[:\n]\s*([\s\S]+)$",
+        msg,
+        flags=re.IGNORECASE,
+    )
+    if not prefix_match:
+        prefix_match = re.match(
+            r"^\s*(?:please\s+|can\s+you\s+|could\s+you\s+|zoe\s+)?"
+            r"(?:run|execute)\s+python\s+(?:code\s+)?(?!and\b|it\b|that\b|this\b|the\b)([\s\S]+)$",
+            msg,
+            flags=re.IGNORECASE,
+        )
+    if prefix_match:
+        body = prefix_match.group(1).strip()
+        if body.startswith("```"):
+            body = re.sub(r"^```[a-zA-Z0-9_+-]*\r?\n?", "", body)
+            body = re.sub(r"\r?\n?```\s*$", "", body)
+        if body:
+            return body.strip()
+
+    # Follow-up "run it" / "run that" / "run the code" -> run the latest Python block from history
+    clean_followup = re.sub(r"[^\w\s]", "", msg.lower()).strip()
+    if clean_followup in {
+        "run it", "run that", "run this", "run the code", "run that code", "run this code",
+        "execute it", "execute that", "execute this", "execute the code", "execute that code",
+        "can you run it", "can you run that", "can you run that code", "can you run the code",
+    } and history:
+        for turn in reversed(history):
+            content = str(turn.get("content", "")) if isinstance(turn, dict) else ""
+            if "```" in content:
+                blocks = re.findall(r"```(?:python|py)[ \t]*\r?\n([\s\S]+?)```", content, flags=re.IGNORECASE)
+                if blocks:
+                    return blocks[-1].strip()
+    return None
+
+
+@app.route("/api/run-python", methods=["POST"])
+def api_run_python():
+    """Run Python code safely on the backend and return stdout, stderr, and timing."""
+    data = request.get_json(silent=True) or {}
+    code = str(data.get("code", ""))
+    if not code.strip():
+        return jsonify({"ok": False, "error": "Empty code payload."}), 400
+    if len(code) > 50000:
+        return jsonify({"ok": False, "error": "Code exceeds 50,000 character limit."}), 400
+    res = run_python_sandboxed(code)
+    return jsonify(res), 200
 
 
 def warm_up_services():

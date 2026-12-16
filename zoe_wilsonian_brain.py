@@ -1086,6 +1086,7 @@ class ZoeWilsonianBrain:
         s = re.sub(r"\b(?:twll|tel|tll|telll|teel)\s+me\b", "tell me", q_text, flags=re.IGNORECASE)
         s = re.sub(r"\b(?:waht|whta|wht)\s+(is|are|was|were)\b", r"what \1", s, flags=re.IGNORECASE)
         s = re.sub(r"\b(?:whos|who's)\b", "who is", s, flags=re.IGNORECASE)
+        s = re.sub(r"\b(?:equastion|eqaution|equasion)(s?)\b", r"equation\1", s, flags=re.IGNORECASE)
         return s
 
     def _check_domain_knowledge(self, query: str) -> Optional[str]:
@@ -1226,13 +1227,42 @@ class ZoeWilsonianBrain:
             )
 
         # 4. Physics & Continuous Wilsonian RG Flow
-        if any(k in q for k in ["wilsonian", "renormalization group", "rg braid", "quantum entanglement", "quantum mechanics", "general relativity"]):
+        if any(k in q for k in [
+            "wilsonian", "renormalization group", "rg braid",
+            "quantum entanglement", "quantum mechanics",
+            "general relativity", "special relativity", "einstein",
+            "field equation", "schwarzschild", "geodesic",
+        ]):
             if any(k in q for k in ["wilsonian", "renormalization", "rg braid"]):
                 return (
                     "The Wilsonian Renormalization Group (RG) is Kenneth Wilson's seminal framework in quantum field theory and statistical mechanics. "
                     "It models how physical systems change across scales by systematically integrating out high-energy, short-distance (UV) fluctuations "
                     "to derive effective low-energy (IR) macroscopic dynamics. In my architecture, continuous Wilsonian RG coarse-graining uses learnable "
                     "frequency-domain FFT filters to disentangle token representations, while topological Artin braid operators guarantee holonomic stability across layers."
+                )
+            elif any(k in q for k in [
+                "general relativity", "special relativity", "einstein",
+                "field equation", "schwarzschild", "geodesic",
+            ]):
+                return (
+                    "Here are Einstein's complete General Relativity equations, which describe gravity as the curvature of four-dimensional spacetime caused by mass and energy.\n\n"
+                    "```math\n"
+                    "1. Einstein Field Equations (Compact Form with Cosmological Constant):\n"
+                    "   G_μν + Λ g_μν = (8πG / c⁴) T_μν\n\n"
+                    "2. Expanded Field Equations (Einstein Tensor G_μν = R_μν - ½ R g_μν):\n"
+                    "   R_μν - (1/2) R g_μν + Λ g_μν = (8πG / c⁴) T_μν\n\n"
+                    "3. Ricci Curvature Tensor (R_μν) & Ricci Scalar (R):\n"
+                    "   R_μν = ∂_λ Γ^λ_μν - ∂_ν Γ^λ_μλ + Γ^λ_λσ Γ^σ_μν - Γ^λ_νσ Γ^σ_μλ\n"
+                    "   R    = g^μν R_μν\n\n"
+                    "4. Christoffel Symbols (Levi-Civita Spacetime Connection):\n"
+                    "   Γ^λ_μν = (1/2) g^λσ (∂_μ g_νσ + ∂_ν g_μσ - ∂_σ g_μν)\n\n"
+                    "5. Geodesic Equation (Path of Free-Falling Particles & Light):\n"
+                    "   d²x^μ / dτ² + Γ^μ_αβ (dx^α / dτ)(dx^β / dτ) = 0\n\n"
+                    "6. Schwarzschild Metric (Spacetime Around a Non-Rotating Mass M):\n"
+                    "   ds² = -(1 - r_s/r) c² dt² + (1 - r_s/r)⁻¹ dr² + r² (dθ² + sin²θ dφ²)\n"
+                    "   where r_s = 2GM / c²   (Schwarzschild event-horizon radius)\n"
+                    "```\n\n"
+                    "In plain English, the left side (g_μν, R_μν, R, Λ) measures how spacetime curves, while the right side (T_μν) describes all matter, energy, and momentum inside it. Would you like me to break down any of these terms?"
                 )
             else:
                 return (
@@ -1937,6 +1967,25 @@ class ZoeWilsonianBrain:
         if cleaned_simple in pleasantries or cleaned_no_zoe in pleasantries:
             return "I'm so glad to hear that! I'm doing great too. What's on your mind today?"
 
+        # 1b2. Repeat-last-reply commands ("tell me again", "say that again", "repeat that", etc.)
+        repeat_cmds = {
+            "tell me again", "say that again", "say it again", "repeat", "repeat that",
+            "repeat please", "can you repeat that", "could you repeat that",
+            "please repeat", "please repeat that", "what did you say",
+            "what did you just say", "pardon", "come again", "one more time",
+            "again please", "tell me that again", "can you say that again",
+        }
+        if cleaned_simple in repeat_cmds or cleaned_no_zoe in repeat_cmds:
+            if history:
+                for _ht in reversed(history):
+                    if isinstance(_ht, dict) and _ht.get("role") == "assistant":
+                        _prev_a = str(_ht.get("content", "")).strip()
+                        if _prev_a:
+                            return _prev_a
+                    elif isinstance(_ht, (list, tuple)) and len(_ht) == 2 and str(_ht[1]).strip():
+                        return str(_ht[1]).strip()
+            return "I haven't said anything yet—go ahead and ask me anything!"
+
         # 1c. Catch cut-off 1-2 word microphone fragments (e.g. "Start the", "Can you", "What is")
         #     so Llama-3.2-1B NEVER misfires a false-positive safety refusal on an incomplete phrase!
         dangling_fragments = {
@@ -2500,6 +2549,21 @@ class ZoeWilsonianBrain:
                     return raw_resp
             except Exception as bb_err:
                 print(f"[Z.O.E BigBrother] Non-code escalation notice: {bb_err}")
+
+        if "```" not in raw_resp:
+            raw_resp = re.sub(
+                r"\*\s*(?:chuckles?|laughs?|giggles?|sighs?|smiles?|grins?|winks?|nods?)\s*\*",
+                "",
+                raw_resp,
+                flags=re.IGNORECASE,
+            )
+            raw_resp = re.sub(
+                r"\[\s*(?:chuckles?|laughs?|giggles?|sighs?|smiles?|grins?|winks?|nods?)\s*\]",
+                "",
+                raw_resp,
+                flags=re.IGNORECASE,
+            )
+            raw_resp = re.sub(r"\s{2,}", " ", raw_resp).strip()
 
         # Ensure non-code replies never end mid-sentence or on a dangling list marker ("1.", "2."),
         # while NEVER cutting inside parentheses or on abbreviations like "i.e." or "e.g."!
