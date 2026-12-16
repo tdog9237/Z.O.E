@@ -616,6 +616,7 @@ def chat():
     rag_sources = []
     t0 = time.time()
     try:
+        user_loc = data.get("location") if isinstance(data.get("location"), dict) else None
         from zoe_wilsonian_brain import ZoeWilsonianBrain
         brain = ZoeWilsonianBrain.get_instance()
         # One generation at a time: concurrent replies thrash the GPU and starve the avatar.
@@ -624,6 +625,7 @@ def chat():
                 user_message,
                 history=conversation_history,
                 image_b64=image_b64,
+                user_loc=user_loc,
             )
             last_reply_source = getattr(brain, "last_reply_source", "zoe_brain")
             last_reply_source_detail = getattr(brain, "last_reply_source_detail", "Zoe's Brain · Wilsonian RG Braid")
