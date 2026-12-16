@@ -1875,11 +1875,11 @@ class ZoeWilsonianBrain:
             "heya", "hallo", "hoi", "hie", "aloha", "hola"
         }
 
-        # 1. Direct Greetings: Strict rule permits ONLY "Hi, how are you?"
+        # 1. Direct Greetings: Reply with playful "Hey you!"
         if cleaned_simple in standard_greetings or \
            cleaned_simple in {"hi zoe", "hello zoe", "hey zoe", "hiya zoe", "ho zoe", "yo zoe", "hallo zoe", "hi zoey", "hello zoey", "zoe"} or \
            (has_zoe and cleaned_no_zoe in standard_greetings.union({"", "there"})):
-            return "Hi, how are you?"
+            return "Hey you!"
 
         # 1b. Conversational pleasantries ("good thanks", "im good", "doing well", etc.)
         pleasantries = {
