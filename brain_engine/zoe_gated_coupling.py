@@ -48,23 +48,25 @@ class GatedCouplingAdapter(nn.Module):
 
     def forward(self, x):
         B, L, D = x.shape
-        h = self.norm(x).reshape(B, L, self.n_groups, self.dg)
+        orig_dtype = x.dtype
+        p_dtype = self.out_proj.weight.dtype
+        h = self.norm(x.to(p_dtype)).reshape(B, L, self.n_groups, self.dg)
         stat = h.mean(dim=-1)
 
-        A = self.adjacency().to(h.dtype)
+        A = self.adjacency().to(p_dtype)
         neigh = torch.einsum("ij,bljd->blid", A, h)
         lap = neigh - h
 
-        phi = torch.tanh(torch.einsum("ij,blj->bli", self.kernel.to(h.dtype), stat))
+        phi = torch.tanh(torch.einsum("ij,blj->bli", self.kernel.to(p_dtype), stat))
         feat = torch.stack([stat, phi, stat * phi], dim=-1)
         gate = torch.sigmoid(
-            torch.einsum("blgk,gk->blg", feat, self.gate_w.to(h.dtype))
-            + self.gate_b.to(h.dtype)
+            torch.einsum("blgk,gk->blg", feat, self.gate_w.to(p_dtype))
+            + self.gate_b.to(p_dtype)
         )
 
-        Dv = torch.exp(self.log_D).to(h.dtype).view(1, 1, self.n_groups, 1)
+        Dv = torch.exp(self.log_D).to(p_dtype).view(1, 1, self.n_groups, 1)
         delta = Dv * gate.unsqueeze(-1) * lap
-        return self.out_proj(delta.reshape(B, L, D))
+        return self.out_proj(delta.reshape(B, L, D)).to(orig_dtype)
 
 
 def attach_coupling_adapters(model, n_groups=16, n_substeps=2):
