@@ -708,6 +708,66 @@
       color: #fca5a5;
     }
 
+    .pygame-stage {
+      margin-top: 6px;
+      border: 1px solid rgba(52, 211, 153, 0.45);
+      border-radius: 8px;
+      background: #000000;
+      overflow: hidden;
+      outline: none;
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+    }
+
+    .pygame-stage:focus {
+      border-color: #00E5FF;
+      box-shadow: 0 0 0 2px rgba(0, 229, 255, 0.25);
+    }
+
+    .pygame-stage img {
+      display: block;
+      width: 100%;
+      max-width: 720px;
+      height: auto;
+      background: #000000;
+    }
+
+    .pygame-toolbar {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 8px;
+      margin-bottom: 6px;
+      flex-wrap: wrap;
+    }
+
+    .pygame-stop-btn {
+      background: #dc2626;
+      border: 1px solid #f87171;
+      color: #ffffff;
+      border-radius: 6px;
+      padding: 3px 10px;
+      font-size: 11px;
+      font-weight: 600;
+      cursor: pointer;
+    }
+
+    .pygame-stop-btn:hover {
+      background: #ef4444;
+    }
+
+    .pygame-hint {
+      width: 100%;
+      padding: 5px 10px;
+      background: #0b1120;
+      color: #cbd5e1;
+      font-family: 'Inter', sans-serif;
+      font-size: 11px;
+      text-align: center;
+      border-top: 1px solid rgba(255, 255, 255, 0.08);
+    }
+
     .code-copy-btn:hover {
       background: #7c3aed;
       border-color: #c4b5fd;
@@ -1284,15 +1344,99 @@
       const prev = btn.dataset.origLabel || '▶ Run';
       btn.dataset.origLabel = prev;
       btn.disabled = true;
-      btn.textContent = '⏳ Running...';
+      const isPygame = /(?:^|\n)\s*(?:import\s+pygame|from\s+pygame\b)/.test(raw);
+      btn.textContent = isPygame ? '⏳ Launching...' : '⏳ Running...';
       let outBox = wrap.querySelector('.code-output-box');
       if (!outBox) {
         outBox = document.createElement('div');
         wrap.appendChild(outBox);
       }
+      if (outBox._pgTimer) {
+        clearInterval(outBox._pgTimer);
+        outBox._pgTimer = null;
+      }
+      if (outBox._pgSid) {
+        fetch(`/api/pygame/${outBox._pgSid}/stop`, { method: 'POST' }).catch(() => { });
+        outBox._pgSid = null;
+      }
       outBox.className = 'code-output-box';
-      outBox.innerHTML = '<div class="code-output-head">Executing Python...</div>';
+      outBox.innerHTML = `<div class="code-output-head">${isPygame ? 'Starting live Pygame (auto-installing missing libraries if needed)...' : 'Executing Python (auto-installing missing safe libraries if needed)...'}</div>`;
       try {
+        if (isPygame) {
+          const resp = await fetch('/api/pygame/start', {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify({ code: raw })
+          });
+          const data = await resp.json();
+          if (data.ok && data.running && data.session_id) {
+            const sid = data.session_id;
+            outBox._pgSid = sid;
+            const autoTag = (data.auto_installed && data.auto_installed.length)
+              ? ` · Auto-installed: ${data.auto_installed.join(', ')}`
+              : '';
+            outBox.innerHTML =
+              `<div class="pygame-toolbar">` +
+              `<div class="code-output-head" style="margin:0;">🎮 Live Pygame${escapeHtml(autoTag)}</div>` +
+              `<button type="button" class="pygame-stop-btn">■ Stop Game</button>` +
+              `</div>` +
+              `<div class="pygame-stage" tabindex="0">` +
+              `<img src="/api/pygame/${encodeURIComponent(sid)}/stream" alt="Live Pygame Canvas" />` +
+              `<div class="pygame-hint">Click inside the game window to focus · Controls: W / S, Arrow Keys, Space</div>` +
+              `</div>` +
+              `<pre class="code-output-err" style="display:none;"></pre>`;
+            const stage = outBox.querySelector('.pygame-stage');
+            const stopBtn = outBox.querySelector('.pygame-stop-btn');
+            const errPre = outBox.querySelector('.code-output-err');
+            const sendKey = (type, e) => {
+              if (['ArrowUp', 'ArrowDown', 'ArrowLeft', 'ArrowRight', ' ', 'Spacebar'].includes(e.key)) {
+                e.preventDefault();
+              }
+              if (type === 'kd' && e.repeat) return;
+              fetch(`/api/pygame/${encodeURIComponent(sid)}/input`, {
+                method: 'POST',
+                headers: { 'Content-Type': 'application/json' },
+                body: JSON.stringify({ type, key: e.key })
+              }).catch(() => { });
+            };
+            stage.addEventListener('keydown', (e) => sendKey('kd', e));
+            stage.addEventListener('keyup', (e) => sendKey('ku', e));
+            stage.addEventListener('click', () => stage.focus());
+            setTimeout(() => stage.focus(), 80);
+            const stopGame = async () => {
+              if (outBox._pgTimer) { clearInterval(outBox._pgTimer); outBox._pgTimer = null; }
+              await fetch(`/api/pygame/${encodeURIComponent(sid)}/stop`, { method: 'POST' }).catch(() => { });
+              outBox._pgSid = null;
+              const head = outBox.querySelector('.code-output-head');
+              if (head) head.textContent = '🎮 Live Pygame (Stopped)';
+              if (stopBtn) stopBtn.disabled = true;
+            };
+            stopBtn.addEventListener('click', stopGame);
+            outBox._pgTimer = setInterval(async () => {
+              try {
+                const st = await (await fetch(`/api/pygame/${encodeURIComponent(sid)}/status`)).json();
+                if (st.stderr) {
+                  errPre.style.display = 'block';
+                  errPre.textContent = st.stderr;
+                }
+                if (!st.running) {
+                  clearInterval(outBox._pgTimer);
+                  outBox._pgTimer = null;
+                  outBox._pgSid = null;
+                  const head = outBox.querySelector('.code-output-head');
+                  if (head) head.textContent = `🎮 Pygame exited (code ${st.returncode ?? 0})`;
+                  if (stopBtn) stopBtn.disabled = true;
+                }
+              } catch (e) { }
+            }, 1500);
+          } else {
+            outBox.className = 'code-output-box err';
+            outBox.innerHTML = `<div class="code-output-head">Pygame failed to start (exit ${data.returncode ?? 1})</div>` +
+              (data.stderr ? `<pre class="code-output-err">${escapeHtml(data.stderr)}</pre>` : '');
+          }
+          return;
+        }
+
         const resp = await fetch('/api/run-python', {
           method: 'POST',
           headers: { 'Content-Type': 'application/json' },
@@ -1301,9 +1445,12 @@
         const data = await resp.json();
         const ok = !!data.ok;
         outBox.className = ok ? 'code-output-box' : 'code-output-box err';
+        const autoTag = (data.auto_installed && data.auto_installed.length)
+          ? ` · Auto-installed: ${data.auto_installed.join(', ')}`
+          : '';
         const statusText = ok
-          ? `Output (exit 0 · ${data.elapsed_ms || 0} ms)`
-          : `Error (exit ${data.returncode ?? 1} · ${data.elapsed_ms || 0} ms)`;
+          ? `Output (exit 0 · ${data.elapsed_ms || 0} ms)${autoTag}`
+          : `Error (exit ${data.returncode ?? 1} · ${data.elapsed_ms || 0} ms)${autoTag}`;
         let html = `<div class="code-output-head">${escapeHtml(statusText)}</div>`;
         if (data.stdout) {
           html += `<pre class="code-output-pre">${escapeHtml(data.stdout)}</pre>`;

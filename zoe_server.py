@@ -7,11 +7,14 @@ and dynamic skill capability manager.
 
 import os
 import re
+import ast
 import sys
 import time
 import json
 import base64
 import shutil
+import importlib
+import importlib.util
 import subprocess
 import tempfile
 import uuid
@@ -991,13 +994,113 @@ def toggle_ionic_coupling():
     }), (200 if ok else 409)
 
 
+_PIP_LOCK = threading.Lock()
+
+SAFE_IMPORT_TO_PIP = {
+    "pygame": "pygame-ce",
+    "PIL": "Pillow",
+    "imageio": "imageio",
+    "numpy": "numpy",
+    "scipy": "scipy",
+    "pandas": "pandas",
+    "matplotlib": "matplotlib",
+    "seaborn": "seaborn",
+    "sympy": "sympy",
+    "sklearn": "scikit-learn",
+    "statsmodels": "statsmodels",
+    "networkx": "networkx",
+    "tabulate": "tabulate",
+    "requests": "requests",
+    "bs4": "beautifulsoup4",
+    "yaml": "PyYAML",
+    "tqdm": "tqdm",
+    "rich": "rich",
+    "colorama": "colorama",
+    "faker": "Faker",
+    "dateutil": "python-dateutil",
+    "pydantic": "pydantic",
+    "cv2": "opencv-python-headless",
+    "qrcode": "qrcode",
+    "jinja2": "Jinja2",
+    "nltk": "nltk",
+    "plotly": "plotly",
+}
+
+_STDLIB_NAMES = getattr(sys, "stdlib_module_names", frozenset())
+
+
+def _extract_top_level_imports(code: str) -> list[str]:
+    """Return ordered unique top-level module names imported by `code`."""
+    mods: list[str] = []
+    seen: set[str] = set()
+    try:
+        tree = ast.parse(code)
+        for node in ast.walk(tree):
+            if isinstance(node, ast.Import):
+                for alias in node.names:
+                    top = alias.name.split(".")[0]
+                    if top and top not in seen:
+                        seen.add(top)
+                        mods.append(top)
+            elif isinstance(node, ast.ImportFrom) and node.level == 0 and node.module:
+                top = node.module.split(".")[0]
+                if top and top not in seen:
+                    seen.add(top)
+                    mods.append(top)
+        return mods
+    except SyntaxError:
+        for m in re.finditer(r"^\s*(?:import|from)\s+([A-Za-z_]\w*)", code, flags=re.MULTILINE):
+            top = m.group(1)
+            if top not in seen:
+                seen.add(top)
+                mods.append(top)
+        return mods
+
+
+def _ensure_safe_packages(code: str) -> tuple[list[str], list[str]]:
+    """Auto-install missing allow-listed safe Python libraries on demand."""
+    installed: list[str] = []
+    errors: list[str] = []
+    for mod in _extract_top_level_imports(code):
+        if mod in _STDLIB_NAMES:
+            continue
+        if importlib.util.find_spec(mod) is not None:
+            continue
+        pip_pkg = SAFE_IMPORT_TO_PIP.get(mod)
+        if not pip_pkg:
+            continue
+        with _PIP_LOCK:
+            importlib.invalidate_caches()
+            if importlib.util.find_spec(mod) is not None:
+                continue
+            try:
+                proc = subprocess.run(
+                    [sys.executable, "-m", "pip", "install", "--quiet", "--disable-pip-version-check", pip_pkg],
+                    capture_output=True,
+                    text=True,
+                    timeout=120,
+                )
+                importlib.invalidate_caches()
+                if proc.returncode == 0:
+                    installed.append(pip_pkg)
+                    print(f"[Z.O.E Sandbox] Auto-installed safe package: {pip_pkg}", flush=True)
+                else:
+                    msg = (proc.stderr or proc.stdout or f"pip exit {proc.returncode}").strip()
+                    errors.append(f"Failed to auto-install {pip_pkg}: {msg[:400]}")
+            except Exception as exc:
+                errors.append(f"Failed to auto-install {pip_pkg}: {exc}")
+    return installed, errors
+
+
 def run_python_sandboxed(code: str, timeout_sec: float = 10.0) -> dict:
     """Execute user/Zoe Python snippets in an isolated temp dir with stripped secrets."""
     src = str(code or "")
     if not src.strip():
-        return {"ok": False, "returncode": 1, "stdout": "", "stderr": "No Python code provided.", "elapsed_ms": 0, "timed_out": False}
+        return {"ok": False, "returncode": 1, "stdout": "", "stderr": "No Python code provided.", "elapsed_ms": 0, "timed_out": False, "auto_installed": []}
     if len(src) > 50000:
-        return {"ok": False, "returncode": 1, "stdout": "", "stderr": "Code exceeds 50,000 character limit.", "elapsed_ms": 0, "timed_out": False}
+        return {"ok": False, "returncode": 1, "stdout": "", "stderr": "Code exceeds 50,000 character limit.", "elapsed_ms": 0, "timed_out": False, "auto_installed": []}
+
+    auto_installed, install_errors = _ensure_safe_packages(src)
 
     safe_env = {
         "PATH": os.environ.get("PATH", "/usr/local/bin:/usr/bin:/bin"),
@@ -1005,6 +1108,7 @@ def run_python_sandboxed(code: str, timeout_sec: float = 10.0) -> dict:
         "PYTHONUTF8": "1",
         "MPLBACKEND": "Agg",
         "SDL_VIDEODRIVER": "dummy",
+        "SDL_AUDIODRIVER": "dummy",
     }
     t0 = time.time()
     try:
@@ -1023,6 +1127,8 @@ def run_python_sandboxed(code: str, timeout_sec: float = 10.0) -> dict:
             elapsed_ms = int((time.time() - t0) * 1000)
             stdout = (proc.stdout or "")[:16000]
             stderr = (proc.stderr or "")[:16000]
+            if install_errors:
+                stderr = ("\n".join(install_errors) + ("\n" + stderr if stderr else "")).strip()
             return {
                 "ok": proc.returncode == 0,
                 "returncode": proc.returncode,
@@ -1030,6 +1136,7 @@ def run_python_sandboxed(code: str, timeout_sec: float = 10.0) -> dict:
                 "stderr": stderr,
                 "elapsed_ms": elapsed_ms,
                 "timed_out": False,
+                "auto_installed": auto_installed,
             }
     except subprocess.TimeoutExpired as te:
         elapsed_ms = int((time.time() - t0) * 1000)
@@ -1037,7 +1144,7 @@ def run_python_sandboxed(code: str, timeout_sec: float = 10.0) -> dict:
         partial_err = (te.stderr.decode("utf-8", errors="ignore") if isinstance(te.stderr, bytes) else (te.stderr or ""))[:16000]
         gui_hint = ""
         if any(k in src for k in ("pygame", "tkinter", "while True")):
-            gui_hint = "\nNote: Interactive GUI/game loops (like Pygame or infinite loops) time out in the server sandbox — copy the code and run it locally on your desktop."
+            gui_hint = "\nNote: Interactive GUI/game loops time out in console-only mode; click ▶ Run on a Pygame block for the live interactive game viewer."
         return {
             "ok": False,
             "returncode": -1,
@@ -1045,6 +1152,7 @@ def run_python_sandboxed(code: str, timeout_sec: float = 10.0) -> dict:
             "stderr": (partial_err + f"\nTimed out after {timeout_sec:.0f}s.{gui_hint}").strip(),
             "elapsed_ms": elapsed_ms,
             "timed_out": True,
+            "auto_installed": auto_installed,
         }
     except Exception as exc:
         return {
@@ -1054,6 +1162,7 @@ def run_python_sandboxed(code: str, timeout_sec: float = 10.0) -> dict:
             "stderr": str(exc),
             "elapsed_ms": int((time.time() - t0) * 1000),
             "timed_out": False,
+            "auto_installed": auto_installed,
         }
 
 
@@ -1112,6 +1221,357 @@ def api_run_python():
         return jsonify({"ok": False, "error": "Code exceeds 50,000 character limit."}), 400
     res = run_python_sandboxed(code)
     return jsonify(res), 200
+
+
+_PYGAME_SESSIONS: dict[str, dict] = {}
+_PYGAME_LOCK = threading.Lock()
+
+_PYGAME_RUNNER_PREAMBLE = r'''
+import json, os, runpy, sys, threading, time
+import pygame
+
+_tmp_dir = os.path.dirname(os.path.abspath(__file__))
+_frame_path = os.path.join(_tmp_dir, "frame.jpg")
+_frame_tmp = os.path.join(_tmp_dir, "_tmp_frame.jpg")
+_held_keys = set()
+_last_frame_t = 0.0
+
+_SPECIAL_KEYS = {
+    "ArrowUp": pygame.K_UP,
+    "ArrowDown": pygame.K_DOWN,
+    "ArrowLeft": pygame.K_LEFT,
+    "ArrowRight": pygame.K_RIGHT,
+    " ": pygame.K_SPACE,
+    "Spacebar": pygame.K_SPACE,
+    "Enter": pygame.K_RETURN,
+    "Escape": pygame.K_ESCAPE,
+    "Shift": pygame.K_LSHIFT,
+    "Tab": pygame.K_TAB,
+    "Backspace": pygame.K_BACKSPACE,
+}
+
+def _map_key(name):
+    if not name:
+        return None
+    if name in _SPECIAL_KEYS:
+        return _SPECIAL_KEYS[name]
+    low = str(name).lower()
+    if len(low) == 1 and low.isalnum():
+        return getattr(pygame, f"K_{low}", None)
+    return None
+
+class _VirtualKeys:
+    def __init__(self, held):
+        self._held = held
+    def __getitem__(self, key):
+        return key in self._held
+    def __len__(self):
+        return 512
+
+def _stdin_loop():
+    for line in sys.stdin:
+        line = line.strip()
+        if not line:
+            continue
+        try:
+            ev = json.loads(line)
+        except Exception:
+            continue
+        t = ev.get("t")
+        if t == "quit":
+            try:
+                pygame.event.post(pygame.event.Event(pygame.QUIT))
+            except Exception:
+                pass
+            break
+        k = _map_key(ev.get("k"))
+        if k is None:
+            continue
+        if t == "kd":
+            _held_keys.add(k)
+            try:
+                pygame.event.post(pygame.event.Event(pygame.KEYDOWN, key=k))
+            except Exception:
+                pass
+        elif t == "ku":
+            _held_keys.discard(k)
+            try:
+                pygame.event.post(pygame.event.Event(pygame.KEYUP, key=k))
+            except Exception:
+                pass
+
+def _pump_frame():
+    global _last_frame_t
+    now = time.monotonic()
+    if now - _last_frame_t < 0.038:
+        return
+    try:
+        surf = pygame.display.get_surface()
+        if surf is not None:
+            pygame.image.save(surf, _frame_tmp)
+            os.replace(_frame_tmp, _frame_path)
+            _last_frame_t = now
+    except Exception:
+        pass
+
+_orig_flip = pygame.display.flip
+_orig_update = pygame.display.update
+_orig_get_pressed = pygame.key.get_pressed
+
+def _hook_flip():
+    _orig_flip()
+    _pump_frame()
+
+def _hook_update(*args, **kwargs):
+    _orig_update(*args, **kwargs)
+    _pump_frame()
+
+def _hook_get_pressed():
+    base = _orig_get_pressed()
+    class _MergedKeys:
+        def __getitem__(self, k):
+            if k in _held_keys:
+                return True
+            try:
+                return bool(base[k])
+            except Exception:
+                return False
+        def __len__(self):
+            return len(base)
+    return _MergedKeys()
+
+pygame.display.flip = _hook_flip
+pygame.display.update = _hook_update
+pygame.key.get_pressed = _hook_get_pressed
+
+threading.Thread(target=_stdin_loop, daemon=True).start()
+runpy.run_path(os.path.join(_tmp_dir, "script.py"), run_name="__main__")
+'''
+
+
+def _stop_pygame_session(sid: str) -> None:
+    with _PYGAME_LOCK:
+        sess = _PYGAME_SESSIONS.pop(sid, None)
+    if not sess:
+        return
+    proc = sess.get("proc")
+    if proc is not None and proc.poll() is None:
+        try:
+            if proc.stdin:
+                proc.stdin.write('{"t":"quit"}\n')
+                proc.stdin.flush()
+        except Exception:
+            pass
+        try:
+            proc.terminate()
+            proc.wait(timeout=1.5)
+        except Exception:
+            try:
+                proc.kill()
+            except Exception:
+                pass
+    tmp_dir = sess.get("tmp_dir")
+    if tmp_dir and os.path.isdir(tmp_dir):
+        shutil.rmtree(tmp_dir, ignore_errors=True)
+
+
+def _reap_pygame_watchdog(sid: str) -> None:
+    while True:
+        time.sleep(2.0)
+        with _PYGAME_LOCK:
+            sess = _PYGAME_SESSIONS.get(sid)
+            if not sess:
+                return
+            now = time.monotonic()
+            proc = sess["proc"]
+            expired = (now - sess["started_t"] > 180.0) or (now - sess["last_seen_t"] > 45.0)
+        if expired:
+            _stop_pygame_session(sid)
+            return
+        if proc.poll() is not None:
+            return
+
+
+@app.route("/api/pygame/start", methods=["POST"])
+def api_pygame_start():
+    """Start an interactive headless Pygame session with auto-installed dependencies."""
+    data = request.get_json(silent=True) or {}
+    code = str(data.get("code", ""))
+    if not code.strip():
+        return jsonify({"ok": False, "error": "Empty code payload."}), 400
+    if len(code) > 50000:
+        return jsonify({"ok": False, "error": "Code exceeds 50,000 character limit."}), 400
+
+    auto_installed, install_errors = _ensure_safe_packages(code)
+    if install_errors:
+        return jsonify({"ok": False, "running": False, "stderr": "\n".join(install_errors), "auto_installed": auto_installed}), 200
+
+    # Clean up any previously running game so resources stay bounded
+    with _PYGAME_LOCK:
+        old_sids = list(_PYGAME_SESSIONS.keys())
+    for old_sid in old_sids:
+        _stop_pygame_session(old_sid)
+
+    tmp_dir = tempfile.mkdtemp(prefix="zoe_pg_")
+    script_path = os.path.join(tmp_dir, "script.py")
+    runner_path = os.path.join(tmp_dir, "_runner.py")
+    frame_path = os.path.join(tmp_dir, "frame.jpg")
+    with open(script_path, "w", encoding="utf-8") as sf:
+        sf.write(code)
+    with open(runner_path, "w", encoding="utf-8") as rf:
+        rf.write(_PYGAME_RUNNER_PREAMBLE)
+
+    safe_env = {
+        "PATH": os.environ.get("PATH", "/usr/local/bin:/usr/bin:/bin"),
+        "PYTHONIOENCODING": "utf-8",
+        "PYTHONUTF8": "1",
+        "SDL_VIDEODRIVER": "dummy",
+        "SDL_AUDIODRIVER": "dummy",
+    }
+    proc = subprocess.Popen(
+        [sys.executable, "-I", runner_path],
+        cwd=tmp_dir,
+        env=safe_env,
+        stdin=subprocess.PIPE,
+        stdout=subprocess.PIPE,
+        stderr=subprocess.PIPE,
+        text=True,
+        bufsize=1,
+    )
+    sid = uuid.uuid4().hex[:12]
+    sess = {
+        "proc": proc,
+        "tmp_dir": tmp_dir,
+        "frame_path": frame_path,
+        "started_t": time.monotonic(),
+        "last_seen_t": time.monotonic(),
+        "stdout_buf": [],
+        "stderr_buf": [],
+        "auto_installed": auto_installed,
+    }
+    with _PYGAME_LOCK:
+        _PYGAME_SESSIONS[sid] = sess
+
+    def _drain(pipe, buf):
+        try:
+            for line in iter(pipe.readline, ""):
+                if len(buf) < 400:
+                    buf.append(line)
+        except Exception:
+            pass
+
+    threading.Thread(target=_drain, args=(proc.stdout, sess["stdout_buf"]), daemon=True).start()
+    threading.Thread(target=_drain, args=(proc.stderr, sess["stderr_buf"]), daemon=True).start()
+    threading.Thread(target=_reap_pygame_watchdog, args=(sid,), daemon=True).start()
+
+    # Wait briefly for the first rendered frame or early crash
+    t_wait = time.monotonic()
+    while time.monotonic() - t_wait < 3.0:
+        if os.path.exists(frame_path) and os.path.getsize(frame_path) > 0:
+            break
+        if proc.poll() is not None:
+            break
+        time.sleep(0.05)
+
+    rc = proc.poll()
+    return jsonify({
+        "ok": rc is None or rc == 0,
+        "session_id": sid,
+        "running": rc is None,
+        "returncode": rc,
+        "stdout": "".join(sess["stdout_buf"])[:8000],
+        "stderr": "".join(sess["stderr_buf"])[:8000],
+        "auto_installed": auto_installed,
+    }), 200
+
+
+@app.route("/api/pygame/<sid>/stream")
+def api_pygame_stream(sid):
+    """Stream live JPEG frames from a running Pygame session as MJPEG."""
+    def _gen():
+        last_bytes = b""
+        while True:
+            with _PYGAME_LOCK:
+                sess = _PYGAME_SESSIONS.get(sid)
+                if not sess:
+                    break
+                sess["last_seen_t"] = time.monotonic()
+                proc = sess["proc"]
+                frame_path = sess["frame_path"]
+            if os.path.exists(frame_path):
+                try:
+                    with open(frame_path, "rb") as ff:
+                        data = ff.read()
+                    if data:
+                        last_bytes = data
+                        yield (
+                            b"--frame\r\n"
+                            b"Content-Type: image/jpeg\r\n"
+                            + f"Content-Length: {len(data)}\r\n\r\n".encode("ascii")
+                            + data
+                            + b"\r\n"
+                        )
+                except Exception:
+                    pass
+            elif last_bytes:
+                yield (
+                    b"--frame\r\n"
+                    b"Content-Type: image/jpeg\r\n"
+                    + f"Content-Length: {len(last_bytes)}\r\n\r\n".encode("ascii")
+                    + last_bytes
+                    + b"\r\n"
+                )
+            if proc.poll() is not None:
+                break
+            time.sleep(0.04)
+
+    return Response(_gen(), mimetype="multipart/x-mixed-replace; boundary=frame")
+
+
+@app.route("/api/pygame/<sid>/input", methods=["POST"])
+def api_pygame_input(sid):
+    """Forward browser keyboard events to the live Pygame session."""
+    data = request.get_json(silent=True) or {}
+    ev_type = "kd" if str(data.get("type", "")).lower() in ("kd", "keydown") else "ku"
+    key = str(data.get("key", ""))[:32]
+    with _PYGAME_LOCK:
+        sess = _PYGAME_SESSIONS.get(sid)
+        if not sess:
+            return jsonify({"ok": False, "error": "Session ended"}), 404
+        sess["last_seen_t"] = time.monotonic()
+        proc = sess["proc"]
+    if proc.poll() is not None or not proc.stdin:
+        return jsonify({"ok": False, "error": "Process exited"}), 409
+    try:
+        proc.stdin.write(json.dumps({"t": ev_type, "k": key}) + "\n")
+        proc.stdin.flush()
+        return jsonify({"ok": True}), 200
+    except Exception as exc:
+        return jsonify({"ok": False, "error": str(exc)}), 500
+
+
+@app.route("/api/pygame/<sid>/status", methods=["GET"])
+def api_pygame_status(sid):
+    with _PYGAME_LOCK:
+        sess = _PYGAME_SESSIONS.get(sid)
+        if not sess:
+            return jsonify({"running": False, "returncode": 0, "stdout": "", "stderr": "", "auto_installed": []}), 200
+        sess["last_seen_t"] = time.monotonic()
+        proc = sess["proc"]
+        rc = proc.poll()
+        return jsonify({
+            "running": rc is None,
+            "returncode": rc,
+            "stdout": "".join(sess["stdout_buf"])[:8000],
+            "stderr": "".join(sess["stderr_buf"])[:8000],
+            "auto_installed": sess.get("auto_installed", []),
+        }), 200
+
+
+@app.route("/api/pygame/<sid>/stop", methods=["POST"])
+def api_pygame_stop(sid):
+    _stop_pygame_session(sid)
+    return jsonify({"ok": True}), 200
 
 
 def warm_up_services():

@@ -1540,6 +1540,12 @@ class ZoeWilsonianBrain:
             "band", "singer", "actor",
         ))
 
+        _media_regex = re.compile(
+            r"\bis an? (?:\d{4}\s+)?(?:[a-z0-9-]+\s+){0,3}"
+            r"(?:film|movie|song|album|single|novel|play|comedy|series|video game|episode|tv show)\b",
+            re.IGNORECASE,
+        )
+
         def _ascii_clean(ext: str) -> str:
             ext = re.sub(r"[\u2010\u2011\u2012\u2013\u2014\u2015\u2212]", "-", ext)
             return unicodedata.normalize('NFKD', ext).encode('ascii', 'ignore').decode('utf-8')
@@ -1547,10 +1553,14 @@ class ZoeWilsonianBrain:
         def _is_disambig(meta: dict, ext: str) -> bool:
             return meta.get('type') == 'disambiguation' or "may refer to:" in (ext or "").lower()
 
+        def _is_media_summary(ext: str) -> bool:
+            low = (ext or "").lower()
+            return any(mc in low for mc in _media_cues) or bool(_media_regex.search(ext or ""))
+
         def _is_valid_wiki_fallback(title_str: str, extract_str: str, match_words: set = None) -> bool:
             if not extract_str or len(extract_str) <= 25:
                 return False
-            if (not _wants_media) and any(mc in extract_str.lower() for mc in _media_cues):
+            if (not _wants_media) and _is_media_summary(extract_str):
                 return False
             mw = match_words if match_words is not None else t_content_words
             if not mw:
@@ -1967,15 +1977,32 @@ class ZoeWilsonianBrain:
         if cleaned_simple in pleasantries or cleaned_no_zoe in pleasantries:
             return "I'm so glad to hear that! I'm doing great too. What's on your mind today?"
 
-        # 1b2. Repeat-last-reply commands ("tell me again", "say that again", "repeat that", etc.)
+        # 1b2. Repeat-last-reply commands ("say again", "tell me again", "repeat that", etc.)
         repeat_cmds = {
+            "say again", "again", "tell again", "speak again",
             "tell me again", "say that again", "say it again", "repeat", "repeat that",
             "repeat please", "can you repeat that", "could you repeat that",
             "please repeat", "please repeat that", "what did you say",
-            "what did you just say", "pardon", "come again", "one more time",
+            "what did you just say", "what was that", "sorry what",
+            "didn't catch that", "didnt catch that", "i didnt catch that",
+            "missed that", "i missed that", "repeat what you said",
+            "say what you said", "say what you just said",
+            "say that one more time", "tell me one more time",
+            "pardon", "come again", "one more time",
             "again please", "tell me that again", "can you say that again",
         }
-        if cleaned_simple in repeat_cmds or cleaned_no_zoe in repeat_cmds:
+        is_repeat_req = (
+            cleaned_simple in repeat_cmds
+            or cleaned_no_zoe in repeat_cmds
+            or bool(re.match(
+                r"^(?:please\s+|can\s+you\s+|could\s+you\s+|zoe\s+)?"
+                r"(?:say|tell(?:\s+me)?|repeat|speak)"
+                r"(?:\s+(?:that|it|me|what\s+you\s+(?:just\s+)?said))?"
+                r"\s+again(?:\s+please)?$",
+                cleaned_no_zoe or cleaned_simple,
+            ))
+        )
+        if is_repeat_req:
             if history:
                 for _ht in reversed(history):
                     if isinstance(_ht, dict) and _ht.get("role") == "assistant":
@@ -2056,7 +2083,11 @@ class ZoeWilsonianBrain:
             and 1 <= len(p_clean.split()) <= 4
             and not any(
                 w in p_lower.split()
-                for w in ("i", "you", "we", "me", "my", "your", "yes", "no", "ok", "okay", "thanks", "hi", "hey", "hello")
+                for w in (
+                    "i", "you", "we", "me", "my", "your", "yes", "no", "ok", "okay",
+                    "thanks", "hi", "hey", "hello", "say", "tell", "again", "repeat",
+                    "please", "sorry", "what", "huh", "pardon", "wait", "stop",
+                )
             )
         ):
             for _ht in reversed(history):
