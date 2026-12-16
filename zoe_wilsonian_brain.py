@@ -713,22 +713,41 @@ class ZoeWilsonianBrain:
                     break
 
                 if tok_val in punct_tokens:
-                    sentence_count += 1
-                    if sentence_count >= max_sentences:
-                        break
+                    tail_txt = self.tokenizer.decode(generated_tokens[-6:]).strip()
+                    is_non_sent = bool(re.search(
+                        r'(?:(?:^|\s)\d{1,2}\.|\b(?:i\.e|e\.g|etc|vs|v|cf|al|dr|mr|mrs|ms|prof|st|fig|eq|approx)\.|\b[A-Za-z]\.)$',
+                        tail_txt,
+                        flags=re.IGNORECASE,
+                    ))
+                    if not is_non_sent:
+                        sentence_count += 1
+                        if sentence_count >= max_sentences:
+                            break
 
                 if step % 8 == 0 and len(generated_tokens) > 16:
                     cur_text = self.tokenizer.decode(generated_tokens).lower()
                     if any(tag in cur_text for tag in ["\nuser:", "user:", "\nassistant:", "assistant:"]):
                         break
 
-            # If we exited due to max_new_tokens without hitting punctuation,
-            # trim to last complete sentence boundary
-            if sentence_count > 0 and generated_tokens and generated_tokens[-1] not in punct_tokens and generated_tokens[-1] not in stop_tokens:
-                # Find last punctuation in generated tokens
+            def _ends_non_sentence(tok_slice: list) -> bool:
+                if not tok_slice:
+                    return False
+                sub_txt = self.tokenizer.decode(tok_slice[-6:]).strip()
+                return bool(re.search(
+                    r'(?:(?:^|\s)\d{1,2}\.|\b(?:i\.e|e\.g|etc|vs|v|cf|al|dr|mr|mrs|ms|prof|st|fig|eq|approx)\.|\b[A-Za-z]\.)$',
+                    sub_txt,
+                    flags=re.IGNORECASE,
+                ))
+
+            # If we exited without hitting a true sentence ending (or landed on "2." / "i.e."),
+            # trim cleanly back to the last genuine sentence boundary.
+            if sentence_count > 0 and generated_tokens and (
+                (generated_tokens[-1] not in punct_tokens and generated_tokens[-1] not in stop_tokens)
+                or _ends_non_sentence(generated_tokens)
+            ):
                 last_punct_idx = -1
                 for i in range(len(generated_tokens) - 1, -1, -1):
-                    if generated_tokens[i] in punct_tokens:
+                    if generated_tokens[i] in punct_tokens and not _ends_non_sentence(generated_tokens[:i + 1]):
                         last_punct_idx = i
                         break
                 if last_punct_idx >= 0:
@@ -1322,6 +1341,32 @@ class ZoeWilsonianBrain:
                     pass
 
         # 7. Computer Science & Artificial Intelligence
+        if any(k in q for k in ["llm", "large language model", "transformer"]) and any(
+            k in q for k in ["math", "maths", "equation", "equations", "formula", "formulas", "calculus", "linear algebra"]
+        ):
+            return (
+                "Here are the five core equations powering a state-of-the-art Transformer Large Language Model (LLM). "
+                "They map words into vectors, blend context across tokens, feed features through gated MLPs, and train to predict the next token.\n\n"
+                "```math\n"
+                "1. Token Embedding & Rotary Positional Encoding (RoPE):\n"
+                "   h_0 = E[x]   (shape: B x L x d_model)\n"
+                "   q_m = R_Theta,m * (W_q * h),   k_n = R_Theta,n * (W_k * h)\n\n"
+                "2. Pre-RMSNorm Residual Backbone:\n"
+                "   RMSNorm(x) = (x / sqrt(mean(x^2) + eps)) * gamma\n"
+                "   h' = h + Attention(RMSNorm(h))\n"
+                "   h_next = h' + SwiGLU(RMSNorm(h'))\n\n"
+                "3. Multi-Head Causal Scaled Dot-Product Attention:\n"
+                "   Attention(Q, K, V) = softmax((Q * K^T) / sqrt(d_k) + M_causal) * V\n\n"
+                "4. Gated SwiGLU Feedforward Layer (or Sparse MoE Top-K Sum):\n"
+                "   SwiGLU(x) = W_3 * (SiLU(W_1 * x) (*) (W_2 * x))\n"
+                "   SiLU(z) = z * sigmoid(z)\n\n"
+                "5. Logits & Autoregressive Cross-Entropy Training Loss:\n"
+                "   P(x_t | x_<t) = softmax(W_out * RMSNorm(h_final[t]))\n"
+                "   L = -(1 / T) * sum_{t=1..T} log P(x_t | x_<t)\n"
+                "```\n\n"
+                "Would you like me to walk through any one of those equations step by step?"
+            )
+
         if any(k in q for k in ["mixture of experts", "moe", "transformer", "attention mechanism", "neural network", "machine learning", "deep learning"]):
             if any(k in q for k in ["mixture of experts", "moe"]):
                 return (
@@ -1981,7 +2026,8 @@ class ZoeWilsonianBrain:
         is_technical_or_code = is_coding_query or any(
             kw in p_lower
             for kw in [
-                "derive", "prove", "equation", "solve", "explain how", "step by step"
+                "derive", "prove", "equation", "solve", "explain how", "step by step",
+                "math", "maths", "formula", "formulas"
             ]
         )
 
@@ -2006,18 +2052,21 @@ class ZoeWilsonianBrain:
 
         # 3e. Direct verified encyclopedic fast path (prevents 370M hallucinations & saves ~8s)
         if domain_fact and not is_coding_query and self.llm_model is None:
-            fact_para = " ".join(re.split(r"(?<=[.!?])\s+", domain_fact.strip())[:4]).strip()
-            fact_para = (
-                fact_para.replace(chr(0x202F), " ")
-                .replace(chr(0x00A0), " ")
-                .replace(chr(0x2011), "-")
-                .replace(chr(0x200B), "")
-            )
-            fact_para = fix_contractions(fact_para)
-            fact_para = re.sub(r"\b([A-Za-z]+)\s+-\s+([A-Za-z]+)\b", r"\1-\2", fact_para)
-            fact_para = re.sub(r"([.!?]\s+)([a-z])", lambda m: m.group(1) + m.group(2).upper(), fact_para)
-            if fact_para and fact_para[0].islower():
-                fact_para = fact_para[0].upper() + fact_para[1:]
+            if "```" in domain_fact:
+                fact_para = domain_fact.strip()
+            else:
+                fact_para = " ".join(re.split(r"(?<=[.!?])\s+", domain_fact.strip())[:4]).strip()
+                fact_para = (
+                    fact_para.replace(chr(0x202F), " ")
+                    .replace(chr(0x00A0), " ")
+                    .replace(chr(0x2011), "-")
+                    .replace(chr(0x200B), "")
+                )
+                fact_para = fix_contractions(fact_para)
+                fact_para = re.sub(r"\b([A-Za-z]+)\s+-\s+([A-Za-z]+)\b", r"\1-\2", fact_para)
+                fact_para = re.sub(r"([.!?]\s+)([a-z])", lambda m: m.group(1) + m.group(2).upper(), fact_para)
+                if fact_para and fact_para[0].islower():
+                    fact_para = fact_para[0].upper() + fact_para[1:]
             print(f"[Z.O.E Brain] ⚡ Answered directly from verified encyclopedic fact ({len(fact_para)} chars).", flush=True)
             if self.memory:
                 threading.Thread(target=self.memory.add, args=(user_message, fact_para), daemon=True).start()
@@ -2452,13 +2501,14 @@ class ZoeWilsonianBrain:
             except Exception as bb_err:
                 print(f"[Z.O.E BigBrother] Non-code escalation notice: {bb_err}")
 
-        # Ensure non-code replies never end mid-sentence if max_new_tokens was reached,
+        # Ensure non-code replies never end mid-sentence or on a dangling list marker ("1.", "2."),
         # while NEVER cutting inside parentheses or on abbreviations like "i.e." or "e.g."!
-        if not is_technical_or_code and raw_resp:
+        if ("```" not in raw_resp) and raw_resp:
             stripped_tail = raw_resp.rstrip()
             abbrev_tail = bool(re.search(r'(?:\bi\.e\.|\be\.g\.|\betc\.|\bvs\.|\bdr\.|\bmr\.|\bmrs\.|\bms\.|\bst\.|\bfig\.)$', stripped_tail, re.IGNORECASE))
+            list_num_tail = bool(re.search(r'(?:^|\s)\d{1,2}\.$', stripped_tail))
             unbalanced_paren = stripped_tail.count("(") > stripped_tail.count(")")
-            if stripped_tail[-1] not in ".!?\"')" or abbrev_tail or unbalanced_paren:
+            if stripped_tail[-1] not in ".!?\"')" or abbrev_tail or list_num_tail or unbalanced_paren:
                 best_cut = -1
                 for m in re.finditer(r'[.!?]["\')\]]*(?=\s|$)', raw_resp):
                     end_idx = m.end()
@@ -2466,9 +2516,9 @@ class ZoeWilsonianBrain:
                     # Must have balanced parentheses
                     if prefix.count("(") > prefix.count(")"):
                         continue
-                    # Skip common abbreviations (i.e., e.g., etc., vs., Dr., single-letter initials, decimals)
+                    # Skip numbered list markers ("1.", "2."), abbreviations, initials, decimals
                     tok_before = raw_resp[:m.start() + 1]
-                    if re.search(r'(?:\b(?:i\.e|e\.g|etc|vs|v|cf|al|dr|mr|mrs|ms|prof|st|fig|eq|approx)\.|(?<=\d)\.(?=\d)|\b[A-Za-z]\.)$', tok_before, re.IGNORECASE):
+                    if re.search(r'(?:(?:^|\s)\d{1,2}\.|\b(?:i\.e|e\.g|etc|vs|v|cf|al|dr|mr|mrs|ms|prof|st|fig|eq|approx)\.|(?<=\d)\.(?=\d)|\b[A-Za-z]\.)$', tok_before, re.IGNORECASE):
                         continue
                     if end_idx > 25:
                         best_cut = end_idx
