@@ -1344,6 +1344,17 @@ class ZoeWilsonianBrain:
         if cleaned.lower() in {"you", "me", "it", "this", "that", "zoe", "hi", "hello"}:
             return None
 
+        # Guard against conversational / personal prompts before any Wikipedia lookup
+        _conv_cues = (
+            "are you", "do you feel", "do you think", "do you like", "what do you",
+            "how do you feel", "in there", "like in there", "about yourself",
+            "being an ai", "you doing", "you up to", "your name", "your day",
+            "your favorite", "your favourite", "with you", "whats up", "what's up",
+            "going on",
+        )
+        if not q_lower.startswith(("can you tell me about ", "do you know ")) and any(c in q_lower for c in _conv_cues):
+            return None
+
         # Disambiguate common conceptual queries
         disambig = {
             "airplanes fly": "Flight",
@@ -1372,7 +1383,42 @@ class ZoeWilsonianBrain:
         # Real encyclopedic retrieval via fast Wikipedia REST API with Search + OpenSearch fallback
         t = re.sub(r'^(?:a|an|the)\s+', '', search_target.strip(), flags=re.I).strip()
         t = re.sub(r'\s+(?:is|are|was|were|mean|means)$', '', t, flags=re.I).strip()
-        _media_cues = ("is a song by", "is a film", "is an album", "is a single by", "television series")
+        _stop_words = {
+            "the", "and", "for", "with", "like", "from", "that", "this", "these", "those",
+            "what", "whats", "how", "why", "who", "where", "when", "are", "was", "were",
+            "been", "being", "you", "your", "yourself", "they", "them", "their", "there",
+            "here", "into", "over", "about", "going", "doing", "feel", "feeling", "good",
+            "bad", "new", "old", "wrong", "matter", "name", "day", "today", "just",
+            "really", "very", "much", "some", "any", "all", "not", "can", "could", "would",
+            "should", "have", "has", "had", "does", "did", "out", "off", "down", "now",
+        }
+        t_content_words = {w for w in re.findall(r"[a-z]{3,}", t.lower()) if w not in _stop_words}
+        if not t_content_words:
+            return None
+
+        _media_cues = (
+            "is a song by", "is a film", "is an album", "is a single by",
+            "television series", "is a play by", "pastoral comedy",
+            "is a comedy by", "is a novel by", "video game", "is an episode",
+        )
+        _wants_media = any(w in q_lower for w in (
+            "song", "film", "movie", "album", "play", "comedy", "novel",
+            "book", "show", "series", "game", "episode", "shakespeare",
+            "band", "singer", "actor",
+        ))
+
+        def _is_valid_wiki_fallback(title_str: str, extract_str: str) -> bool:
+            if not extract_str or len(extract_str) <= 25:
+                return False
+            if (not _wants_media) and any(mc in extract_str.lower() for mc in _media_cues):
+                return False
+            title_words = set(re.findall(r"[a-z]{3,}", (title_str or "").lower()))
+            if q_lower.startswith(("why ", "how ")):
+                first_sent = re.split(r"(?<=[.!?])\s+", extract_str.strip())[0].lower()
+                first_words = set(re.findall(r"[a-z]{3,}", first_sent))
+                return bool(t_content_words & (title_words | first_words))
+            return len(t_content_words & title_words) >= max(1, (len(t_content_words) + 1) // 2)
+
         try:
             encoded = urllib.parse.quote(t.replace(' ', '_'))
             url = f'https://en.wikipedia.org/api/rest_v1/page/summary/{encoded}'
@@ -1381,7 +1427,7 @@ class ZoeWilsonianBrain:
                 data = json.loads(resp.read().decode('utf-8'))
                 extract = data.get('extract')
                 if extract and len(extract) > 25:
-                    if q_lower.startswith(("why ", "how ")) and any(mc in extract.lower() for mc in _media_cues):
+                    if (not _wants_media) and q_lower.startswith(("why ", "how ")) and any(mc in extract.lower() for mc in _media_cues):
                         extract = ""
                     if extract:
                         clean_ext = unicodedata.normalize('NFKD', extract).encode('ascii', 'ignore').decode('utf-8')
@@ -1397,16 +1443,19 @@ class ZoeWilsonianBrain:
                 q_data = json.loads(resp_q.read().decode('utf-8'))
                 hits = q_data.get('query', {}).get('search') or []
                 if hits and hits[0].get('title'):
-                    best_title = urllib.parse.quote(hits[0]['title'].replace(' ', '_'))
-                    sum_url = f'https://en.wikipedia.org/api/rest_v1/page/summary/{best_title}'
-                    req_s2 = urllib.request.Request(sum_url, headers={'User-Agent': 'ZoeCompanion/1.0 (tony@antigravity.ai)'})
-                    with urllib.request.urlopen(req_s2, timeout=2.5) as resp_s2:
-                        d2 = json.loads(resp_s2.read().decode('utf-8'))
-                        ex2 = d2.get('extract')
-                        if ex2 and len(ex2) > 25:
-                            clean_ext = unicodedata.normalize('NFKD', ex2).encode('ascii', 'ignore').decode('utf-8')
-                            sents = re.split(r'(?<=[.!?])\s+', clean_ext)
-                            return " ".join(sents[:4]).strip()
+                    hit_title = hits[0]['title']
+                    title_words = set(re.findall(r"[a-z]{3,}", hit_title.lower()))
+                    if q_lower.startswith(("why ", "how ")) or len(t_content_words & title_words) >= max(1, (len(t_content_words) + 1) // 2):
+                        best_title = urllib.parse.quote(hit_title.replace(' ', '_'))
+                        sum_url = f'https://en.wikipedia.org/api/rest_v1/page/summary/{best_title}'
+                        req_s2 = urllib.request.Request(sum_url, headers={'User-Agent': 'ZoeCompanion/1.0 (tony@antigravity.ai)'})
+                        with urllib.request.urlopen(req_s2, timeout=2.5) as resp_s2:
+                            d2 = json.loads(resp_s2.read().decode('utf-8'))
+                            ex2 = d2.get('extract')
+                            if _is_valid_wiki_fallback(hit_title, ex2):
+                                clean_ext = unicodedata.normalize('NFKD', ex2).encode('ascii', 'ignore').decode('utf-8')
+                                sents = re.split(r'(?<=[.!?])\s+', clean_ext)
+                                return " ".join(sents[:4]).strip()
         except Exception:
             pass
         try:
@@ -1414,10 +1463,13 @@ class ZoeWilsonianBrain:
             req_s = urllib.request.Request(s_url, headers={'User-Agent': 'ZoeCompanion/1.0'})
             with urllib.request.urlopen(req_s, timeout=2.5) as resp_s:
                 s_data = json.loads(resp_s.read().decode('utf-8'))
-                if len(s_data) >= 3 and s_data[2] and s_data[2][0]:
-                    clean_ext = unicodedata.normalize('NFKD', s_data[2][0]).encode('ascii', 'ignore').decode('utf-8')
-                    sents = re.split(r'(?<=[.!?])\s+', clean_ext)
-                    return " ".join(sents[:4]).strip()
+                if len(s_data) >= 3 and s_data[1] and s_data[2] and s_data[2][0]:
+                    os_title = s_data[1][0]
+                    os_ext = s_data[2][0]
+                    if _is_valid_wiki_fallback(os_title, os_ext):
+                        clean_ext = unicodedata.normalize('NFKD', os_ext).encode('ascii', 'ignore').decode('utf-8')
+                        sents = re.split(r'(?<=[.!?])\s+', clean_ext)
+                        return " ".join(sents[:4]).strip()
         except Exception:
             pass
 
