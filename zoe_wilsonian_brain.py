@@ -1000,6 +1000,17 @@ class ZoeWilsonianBrain:
             if (matched_en / len(words)) < 0.08:
                 return True
 
+        # 15. Multi-word phrase repetition loop (4-gram >= 2x or 3-gram >= 3x)
+        from collections import Counter
+        ng_words = re.findall(r"[a-z]{2,}", text.lower())
+        if len(ng_words) >= 8:
+            c4 = Counter(tuple(ng_words[i : i + 4]) for i in range(len(ng_words) - 3))
+            if any(v >= 2 for v in c4.values()):
+                return True
+            c3 = Counter(tuple(ng_words[i : i + 3]) for i in range(len(ng_words) - 2))
+            if any(v >= 3 for v in c3.values()):
+                return True
+
         return False
 
     def _check_domain_knowledge(self, query: str) -> Optional[str]:
@@ -1827,6 +1838,25 @@ class ZoeWilsonianBrain:
         except Exception as _mem_e:
             print(f"[Z.O.E Memory] Learned recall notice: {_mem_e}")
 
+        # 3e. Direct verified encyclopedic fast path (prevents 370M hallucinations & saves ~8s)
+        if domain_fact and not is_coding_query and self.llm_model is None:
+            fact_para = " ".join(re.split(r"(?<=[.!?])\s+", domain_fact.strip())[:4]).strip()
+            fact_para = (
+                fact_para.replace(chr(0x202F), " ")
+                .replace(chr(0x00A0), " ")
+                .replace(chr(0x2011), "-")
+                .replace(chr(0x200B), "")
+            )
+            fact_para = fix_contractions(fact_para)
+            fact_para = re.sub(r"\b([A-Za-z]+)\s+-\s+([A-Za-z]+)\b", r"\1-\2", fact_para)
+            fact_para = re.sub(r"([.!?]\s+)([a-z])", lambda m: m.group(1) + m.group(2).upper(), fact_para)
+            if fact_para and fact_para[0].islower():
+                fact_para = fact_para[0].upper() + fact_para[1:]
+            print(f"[Z.O.E Brain] ⚡ Answered directly from verified encyclopedic fact ({len(fact_para)} chars).", flush=True)
+            if self.memory:
+                threading.Thread(target=self.memory.add, args=(user_message, fact_para), daemon=True).start()
+            return fact_para
+
         # 4. All other responses: Dynamically generated from the Neural LLM (128K RoPE Context + FAISS Long-Term Memory)
         import datetime as _dt
         _now_str = _dt.datetime.now().strftime("%A, %B %d, %Y")
@@ -2298,6 +2328,8 @@ class ZoeWilsonianBrain:
 
         # Enforce self-name strictly as Zoe (never Z.O.E or ZOE) and clean contractions
         raw_resp = fix_contractions(raw_resp)
+        raw_resp = re.sub(r"\b([A-Za-z]+)\s+-\s+([A-Za-z]+)\b", r"\1-\2", raw_resp)
+        raw_resp = re.sub(r"([.!?]\s+)([a-z])", lambda m: m.group(1) + m.group(2).upper(), raw_resp)
         raw_resp = re.sub(r'\bZ\.O\.E\.?\b', 'Zoe', raw_resp, flags=re.IGNORECASE)
         raw_resp = re.sub(r'\bZOE\b', 'Zoe', raw_resp)
 
