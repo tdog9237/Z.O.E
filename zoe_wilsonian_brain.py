@@ -175,6 +175,8 @@ class ZoeWilsonianBrain:
         self.last_rag_sources = []
         self._wiki_card_cache = {}
         self._varied_reply_idx = {}
+        self._ip_loc_cache = None
+        self._city_loc_cache = {}
         try:
             self.memory = V36FaissMemory(device="cpu")
             print(f"[Z.O.E Brain] FAISS Vector Memory Active on CPU ({self.memory.index.ntotal} vectors, 0 MB VRAM).")
@@ -1617,6 +1619,298 @@ class ZoeWilsonianBrain:
             return f"Here are some pictures of {topic} I found online—click any thumbnail below to view the full image!"
         return f"Here are some videos about {topic} I found on YouTube—click any thumbnail below to watch!"
 
+    def _get_approx_location(self) -> Optional[dict]:
+        """Resolves approximate city and coordinates from IP geolocation (cached for 5 minutes)."""
+        import json
+        import time
+        import urllib.request
+        now = time.time()
+        if isinstance(self._ip_loc_cache, dict) and (now - self._ip_loc_cache.get("_ts", 0)) < 300:
+            return self._ip_loc_cache
+        try:
+            req = urllib.request.Request(
+                "http://ip-api.com/json/?fields=status,city,regionName,country,lat,lon",
+                headers={"User-Agent": "ZoeCompanion/1.0 (tony@antigravity.ai)"},
+            )
+            with urllib.request.urlopen(req, timeout=3.0) as resp:
+                data = json.loads(resp.read().decode("utf-8", errors="ignore"))
+            if data.get("status") == "success" and data.get("lat") is not None and data.get("lon") is not None:
+                loc = {
+                    "city": (data.get("city") or data.get("regionName") or "").strip(),
+                    "region": (data.get("regionName") or "").strip(),
+                    "country": (data.get("country") or "").strip(),
+                    "lat": float(data["lat"]),
+                    "lon": float(data["lon"]),
+                    "_ts": now,
+                }
+                self._ip_loc_cache = loc
+                return loc
+        except Exception:
+            pass
+        return None
+
+    @staticmethod
+    def _latlon_to_osm_tile(lat: float, lon: float, zoom: int = 15) -> str:
+        """Converts latitude/longitude into a crisp OpenStreetMap raster tile URL."""
+        import math
+        n = 2 ** zoom
+        xtile = int((lon + 180.0) / 360.0 * n)
+        lat_rad = math.radians(max(-85.0, min(85.0, lat)))
+        ytile = int((1.0 - math.asinh(math.tan(lat_rad)) / math.pi) / 2.0 * n)
+        return f"https://tile.openstreetmap.org/{zoom}/{xtile}/{ytile}.png"
+
+    def _handle_nearby_places_query(self, query: str, user_loc: Optional[dict] = None) -> Optional[str]:
+        """Handles local 'nearest/near me' place queries via IP/city geolocation + OpenStreetMap Nominatim."""
+        import json
+        import math
+        import re
+        import urllib.parse
+        import urllib.request
+
+        q_low = (query or "").strip()
+        if not q_low or len(q_low) > 140:
+            return None
+
+        patterns = [
+            re.compile(
+                r"^(?:can\s+you\s+|please\s+|could\s+you\s+)?(?:find(?:\s+me)?|where(?:'s|\s+is|\s+are)|show(?:\s+me)?|locate|search(?:\s+for)?|any|good|best)?\s*(?:the\s+|some\s+|a\s+|an\s+)?(?:nearest|closest|nearby|local)\s+([a-z0-9\s\-&']+?)(?:\s+(?:near\s+me|around\s+here|nearby|close\s+by|to\s+me|(?:in|near|around|at)\s+([a-z0-9\s,\-]+?)))?[?.!]*$",
+                re.I,
+            ),
+            re.compile(
+                r"^(?:can\s+you\s+|please\s+|could\s+you\s+)?(?:find(?:\s+me)?|where(?:'s|\s+is|\s+are)|show(?:\s+me)?|locate|search(?:\s+for)?)\s+(?:the\s+|some\s+|a\s+|an\s+)?([a-z0-9\s\-&']+?)\s+(?:(near\s+me|around\s+here|nearby|close\s+by)|(?:in|near|around)\s+([a-z0-9\s,\-]+?))[?.!]*$",
+                re.I,
+            ),
+        ]
+
+        place_raw = None
+        explicit_city = None
+        for idx, pat in enumerate(patterns):
+            m = pat.match(q_low)
+            if m:
+                place_raw = (m.group(1) or "").strip()
+                if idx == 0:
+                    explicit_city = (m.group(2) or "").strip() if m.lastindex and m.lastindex >= 2 else ""
+                else:
+                    loc_phrase = (m.group(2) or "").strip() if m.lastindex and m.lastindex >= 2 else ""
+                    city_phrase = (m.group(3) or "").strip() if m.lastindex and m.lastindex >= 3 else ""
+                    explicit_city = city_phrase if city_phrase else ""
+                    if not loc_phrase and not explicit_city:
+                        place_raw = None
+                break
+
+        if not place_raw:
+            return None
+
+        place_clean = re.sub(r"^(?:the|some|a|an|me|any|open|closest|nearest|nearby|local)\s+", "", place_raw, flags=re.I).strip()
+        place_clean = re.sub(r"\s+", " ", place_clean).lower()
+        if not place_clean or len(place_clean) > 40:
+            return None
+
+        non_place_words = {
+            "picture", "pictures", "photo", "photos", "image", "images",
+            "video", "videos", "news", "headline", "headlines", "weather",
+            "star", "planet", "galaxy", "ocean", "equation", "code", "file",
+            "thing", "word", "meaning", "definition", "date", "time",
+        }
+        if any(w in non_place_words for w in place_clean.split()):
+            return None
+
+        amenity_map = {
+            "bank": "bank", "banks": "bank",
+            "atm": "atm", "atms": "atm", "cash machine": "atm", "cash machines": "atm", "cashpoint": "atm", "cashpoints": "atm",
+            "cafe": "cafe", "cafes": "cafe", "coffee": "cafe", "coffee shop": "cafe", "coffee shops": "cafe",
+            "restaurant": "restaurant", "restaurants": "restaurant", "place to eat": "restaurant", "places to eat": "restaurant",
+            "pub": "pub", "pubs": "pub",
+            "bar": "bar", "bars": "bar",
+            "pharmacy": "pharmacy", "pharmacies": "pharmacy", "chemist": "pharmacy", "chemists": "pharmacy",
+            "petrol station": "fuel", "petrol stations": "fuel", "gas station": "fuel", "gas stations": "fuel", "fuel": "fuel", "fuel station": "fuel",
+            "supermarket": "supermarket", "supermarkets": "supermarket", "grocery": "supermarket", "grocery store": "supermarket", "grocery stores": "supermarket",
+            "hospital": "hospital", "hospitals": "hospital", "a&e": "hospital",
+            "post office": "post_office", "post offices": "post_office",
+            "gym": "gym", "gyms": "gym",
+            "hotel": "hotel", "hotels": "hotel",
+            "park": "park", "parks": "park",
+            "cinema": "cinema", "cinemas": "cinema", "movie theater": "cinema", "movie theaters": "cinema",
+            "library": "library", "libraries": "library",
+            "bakery": "bakery", "bakeries": "bakery",
+            "dentist": "dentist", "dentists": "dentist",
+            "doctor": "doctors", "doctors": "doctors", "gp": "doctors", "clinic": "doctors", "clinics": "doctors",
+            "train station": "station", "train stations": "station", "station": "station", "stations": "station",
+            "fast food": "fast_food", "takeaway": "fast_food", "takeaways": "fast_food",
+        }
+        amenity = amenity_map.get(place_clean)
+        if not amenity:
+            singular = place_clean[:-3] + "y" if place_clean.endswith("ies") else (place_clean[:-1] if place_clean.endswith("s") else place_clean)
+            amenity = amenity_map.get(singular)
+
+        headers = {"User-Agent": "ZoeCompanion/1.0 (tony@antigravity.ai)"}
+        city = ""
+        ref_lat = None
+        ref_lon = None
+        ref_bbox = None
+
+        if explicit_city and explicit_city.lower() not in {"me", "here", "my area", "this area", "town", "city"}:
+            ck = explicit_city.lower()
+            if ck in self._city_loc_cache:
+                city, ref_lat, ref_lon, ref_bbox = self._city_loc_cache[ck]
+            else:
+                try:
+                    gurl = f"https://nominatim.openstreetmap.org/search?q={urllib.parse.quote(explicit_city)}&format=jsonv2&addressdetails=1&limit=1"
+                    with urllib.request.urlopen(urllib.request.Request(gurl, headers=headers), timeout=4.0) as r:
+                        gdata = json.loads(r.read().decode("utf-8", errors="ignore"))
+                    if gdata:
+                        g0 = gdata[0]
+                        addr = g0.get("address") or {}
+                        city = (addr.get("city") or addr.get("town") or addr.get("village") or g0.get("name") or explicit_city).strip()
+                        ref_lat = float(g0["lat"])
+                        ref_lon = float(g0["lon"])
+                        bb = g0.get("boundingbox")
+                        if isinstance(bb, list) and len(bb) == 4:
+                            ref_bbox = (float(bb[2]), float(bb[1]), float(bb[3]), float(bb[0]))  # min_lon, max_lat, max_lon, min_lat
+                        self._city_loc_cache[ck] = (city, ref_lat, ref_lon, ref_bbox)
+                except Exception:
+                    city = explicit_city
+
+        if ref_lat is None and isinstance(user_loc, dict) and user_loc.get("lat") is not None and user_loc.get("lon") is not None:
+            try:
+                ref_lat = float(user_loc["lat"])
+                ref_lon = float(user_loc["lon"])
+                ck = f"{ref_lat:.3f},{ref_lon:.3f}"
+                if ck in self._city_loc_cache:
+                    city = self._city_loc_cache[ck][0]
+                else:
+                    rurl = f"https://nominatim.openstreetmap.org/reverse?lat={ref_lat}&lon={ref_lon}&format=jsonv2"
+                    with urllib.request.urlopen(urllib.request.Request(rurl, headers=headers), timeout=4.0) as r:
+                        rdata = json.loads(r.read().decode("utf-8", errors="ignore"))
+                    addr = (rdata or {}).get("address") or {}
+                    city = (addr.get("city") or addr.get("town") or addr.get("suburb") or addr.get("county") or "your area").strip()
+                    self._city_loc_cache[ck] = (city, ref_lat, ref_lon, None)
+            except Exception:
+                city = city or "your area"
+
+        if ref_lat is None:
+            ip_loc = self._get_approx_location()
+            if ip_loc:
+                city = ip_loc.get("city") or ""
+                ref_lat = ip_loc.get("lat")
+                ref_lon = ip_loc.get("lon")
+
+        if not city and ref_lat is None:
+            return None
+
+        search_term = (amenity or "").replace("_", " ").strip()
+        if not search_term:
+            search_term = place_clean[:-3] + "y" if place_clean.endswith("ies") else (place_clean[:-1] if place_clean.endswith("s") else place_clean)
+
+        def _query_nominatim(url: str) -> list:
+            try:
+                with urllib.request.urlopen(urllib.request.Request(url, headers=headers), timeout=6.0) as r:
+                    res = json.loads(r.read().decode("utf-8", errors="ignore"))
+                return res if isinstance(res, list) else []
+            except Exception:
+                return []
+
+        raw_items = []
+        if ref_lat is not None and ref_lon is not None:
+            if ref_bbox:
+                min_lon, max_lat, max_lon, min_lat = ref_bbox
+            else:
+                min_lon, max_lat, max_lon, min_lat = ref_lon - 0.08, ref_lat + 0.055, ref_lon + 0.08, ref_lat - 0.055
+            vb_url = (
+                f"https://nominatim.openstreetmap.org/search?"
+                f"q={urllib.parse.quote(search_term)}"
+                f"&viewbox={min_lon:.5f},{max_lat:.5f},{max_lon:.5f},{min_lat:.5f}&bounded=1"
+                f"&format=jsonv2&addressdetails=1&limit=15"
+            )
+            raw_items = _query_nominatim(vb_url)
+
+        if len(raw_items) < 2 and amenity and city:
+            s_url = (
+                f"https://nominatim.openstreetmap.org/search?"
+                f"amenity={urllib.parse.quote(amenity)}&city={urllib.parse.quote(city)}"
+                f"&format=jsonv2&addressdetails=1&limit=12"
+            )
+            extra = _query_nominatim(s_url)
+            if extra:
+                raw_items.extend(extra)
+
+        if not raw_items:
+            q_str = f"{search_term} {city}".strip() if city else search_term
+            q_url = f"https://nominatim.openstreetmap.org/search?q={urllib.parse.quote(q_str)}&format=jsonv2&addressdetails=1&limit=12"
+            raw_items = _query_nominatim(q_url)
+
+        def _haversine_km(lat1: float, lon1: float, lat2: float, lon2: float) -> float:
+            r_km = 6371.0
+            p1, p2 = math.radians(lat1), math.radians(lat2)
+            dp = math.radians(lat2 - lat1)
+            dl = math.radians(lon2 - lon1)
+            a = math.sin(dp / 2) ** 2 + math.cos(p1) * math.cos(p2) * math.sin(dl / 2) ** 2
+            return 2 * r_km * math.asin(min(1.0, math.sqrt(a)))
+
+        places = []
+        seen = set()
+        for item in raw_items:
+            try:
+                elat = float(item["lat"])
+                elon = float(item["lon"])
+            except Exception:
+                continue
+            addr = item.get("address") or {}
+            name = (item.get("name") or "").strip()
+            if not name:
+                disp = (item.get("display_name") or "").split(",")[0].strip()
+                name = disp or place_clean.title()
+            road_parts = [p for p in [addr.get("house_number"), addr.get("road")] if p]
+            road = " ".join(road_parts).strip()
+            area = (addr.get("suburb") or addr.get("town") or addr.get("city") or "").strip()
+            street_label = ", ".join([p for p in [road, area] if p and p.lower() != name.lower()])
+            dedup_key = (name.lower(), road.lower())
+            if dedup_key in seen:
+                continue
+            seen.add(dedup_key)
+            dist_km = _haversine_km(ref_lat, ref_lon, elat, elon) if (ref_lat is not None and ref_lon is not None) else 0.0
+            places.append({
+                "name": name,
+                "street": street_label or city or "Nearby",
+                "lat": elat,
+                "lon": elon,
+                "dist_km": dist_km,
+                "dist_mi": dist_km * 0.621371,
+            })
+
+        if not places:
+            return None
+
+        nearby_places = [p for p in places if p["dist_km"] <= 30.0]
+        if nearby_places:
+            places = nearby_places
+        places.sort(key=lambda x: x["dist_km"])
+        top_places = places[:5]
+
+        self.last_rag_sources = [
+            {
+                "title": f"{p['name']} ({p['dist_mi']:.1f} mi)",
+                "url": f"https://www.google.com/maps/search/?api=1&query={p['lat']:.6f},{p['lon']:.6f}",
+                "source": p["street"],
+                "thumbnail": self._latlon_to_osm_tile(p["lat"], p["lon"], 15),
+                "kind": "map",
+            }
+            for p in top_places
+        ]
+        loc_label = city or "your area"
+        self.last_reply_source = "rag"
+        self.last_reply_source_detail = f"RAG · Nearby Places ({loc_label})"
+
+        bullets = [
+            f"{p['name']} ({p['street']}, about {p['dist_mi']:.1f} miles away)"
+            for p in top_places
+        ]
+        return (
+            f"I found {len(top_places)} {place_clean} near {loc_label}: "
+            + "; ".join(bullets)
+            + ". Click any map card below to open directions in Google Maps!"
+        )
+
     def _fetch_encyclopedic_knowledge(self, query: str) -> Optional[str]:
         """Fetches grounded encyclopedic summaries via fast Wikipedia REST API and curated domain facts."""
         import urllib.request
@@ -2184,7 +2478,7 @@ class ZoeWilsonianBrain:
         ans, _ = router.call_big_brother_vision(image_b64, user_message, history=history)
         return ans
 
-    def generate_chat_reply(self, user_message: str, history: list = None, user_name: str = None, face_status: str = "undetected", image_b64: Optional[str] = None) -> str:
+    def generate_chat_reply(self, user_message: str, history: list = None, user_name: str = None, face_status: str = "undetected", image_b64: Optional[str] = None, user_loc: Optional[dict] = None) -> str:
         """Generates a reply from Zoe using the local Neural LLM engine with zero gibberish, accurate answers, and full coherence."""
         self.last_reply_source = "zoe_brain"
         self.last_reply_source_detail = "Zoe's Brain · Wilsonian RG Braid"
@@ -2286,6 +2580,11 @@ class ZoeWilsonianBrain:
         media_reply = self._handle_online_media_search(p_clean)
         if media_reply:
             return media_reply
+
+        # 1f. Nearby Local Places Search ("find me nearest banks", "cafes in Cambridge", etc.)
+        places_reply = self._handle_nearby_places_query(p_clean, user_loc=user_loc)
+        if places_reply:
+            return places_reply
 
         # 2. Live Web & 2026 News Search (returns grounded 2026 live headlines directly so the 1B LLM never hallucinates 2024 dates)
         if self._is_live_web_or_news_query(p_clean):
