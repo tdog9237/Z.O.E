@@ -39,6 +39,10 @@ _f5_lock = threading.Lock()
 _default_voice = "en-AU-NatashaNeural"  # Default Australian Edge-TTS voice (switchable live via UI dropdown!)
 
 _BASE_DIR = os.path.dirname(os.path.abspath(__file__))
+_BRAIN_DIR = os.path.join(_BASE_DIR, "brain_engine")
+if os.path.isdir(_BRAIN_DIR) and _BRAIN_DIR not in sys.path:
+    sys.path.insert(0, _BRAIN_DIR)
+from v27_fractal_tokenizer import fix_contractions
 MARGOT_REF_AUDIO = os.path.join(_BASE_DIR, "assets", "voices", "margot_robbie_ref.wav")
 MARGOT_REF_TEXT = "I had a nice cup of tea and I went for a swim."
 F5TTS_CKPT = os.path.join(_BASE_DIR, "assets", "voices", "model_1250000.safetensors")
@@ -200,6 +204,7 @@ def _clean_text(text: str) -> str:
     text = re.sub(r'^[,\.!\?;:\-\s]+', '', text)
     text = re.sub(r'\s+([,;:\-\.\?!])', r'\1', text)
     text = re.sub(r'\s+', ' ', text).strip()
+    text = fix_contractions(text)
     if has_code:
         # Remove awkward markdown meta-phrases if present
         text = re.sub(r"[^.!?]*\bmarkdown code blocks?\b[^.!?]*[.!?]?\s*", "", text, flags=re.IGNORECASE).strip()

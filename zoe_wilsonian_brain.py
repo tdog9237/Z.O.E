@@ -34,7 +34,7 @@ if os.path.isdir(LOCAL_BRAIN_DIR) and LOCAL_BRAIN_DIR not in sys.path:
 if os.path.isdir(FRACTAL_DIR) and FRACTAL_DIR not in sys.path:
     sys.path.append(FRACTAL_DIR)
 
-from v27_fractal_tokenizer import FractalTokenizer
+from v27_fractal_tokenizer import FractalTokenizer, fix_contractions
 from v37_wilsonian_neural_rg_braid import StaticKVCache, V37WilsonianNeuralRGBraidTitanLM
 from v36_stream_codec import encode_stream
 from v36_memory_faiss import V36FaissMemory
@@ -560,7 +560,7 @@ class ZoeWilsonianBrain:
 
         return local_rejected_draft
 
-    def _generate_tokens_native(self, ids_t: torch.Tensor, max_new_tokens: int = 35, max_sentences: int = 2) -> list:
+    def _generate_tokens_native(self, ids_t: torch.Tensor, max_new_tokens: int = 35, max_sentences: int = 2, min_sentences: int = 3) -> list:
         """Autoregressive generation directly evaluating the continuous Wilsonian RG flow & Artin braids."""
         punct_tokens = {273, 1488, 2875, 46, 33, 63}  # '.', '!', '?'
         stop_tokens = {0, 259, 15467}                  # EOS, pad, 'user'
@@ -575,7 +575,7 @@ class ZoeWilsonianBrain:
             max_new_tokens = min(max_new_tokens, cpu_max_tok)
             max_sentences = min(max_sentences, cpu_max_sent)
         elif self.device.type == "cuda" and max_new_tokens <= 256:
-            gpu_max_tok = int(os.environ.get("ZOE_GPU_MAX_TOKENS", "120"))
+            gpu_max_tok = int(os.environ.get("ZOE_GPU_MAX_TOKENS", "160"))
             gpu_max_sent = int(os.environ.get("ZOE_GPU_MAX_SENTENCES", "4"))
             max_new_tokens = min(max_new_tokens, gpu_max_tok)
             max_sentences = min(max_sentences, gpu_max_sent)
@@ -636,6 +636,13 @@ class ZoeWilsonianBrain:
                             rec_t = torch.tensor(recent, device=self.device, dtype=torch.long)
                             logits[0, rec_t] -= 2.0
                         logits[0, curr_ids[0, -1]] -= 1.8
+
+                # Mask early stop/EOS before min_sentences is reached so replies form paragraphs.
+                if sentence_count < min_sentences and step < 80:
+                    vocab_dim = logits.shape[-1]
+                    for st in stop_tokens:
+                        if st < vocab_dim:
+                            logits[0, st] = -1e9
 
                 # Greedy argmax decoding (verified coherent 2026-12-12 on the
                 # v50 dialogue checkpoint). Top-K sampling (temp 0.72) produced
@@ -1330,6 +1337,7 @@ class ZoeWilsonianBrain:
         disambig = {
             "airplanes fly": "Flight",
             "planes fly": "Flight",
+            "birds fly": "Bird flight",
             "the sky blue": "Rayleigh scattering",
             "sky blue": "Rayleigh scattering",
             "a computer work": "Computer",
@@ -1350,10 +1358,11 @@ class ZoeWilsonianBrain:
         }
         search_target = disambig.get(cleaned.lower(), cleaned)
 
-        # Real encyclopedic retrieval via fast Wikipedia REST API with OpenSearch fallback
+        # Real encyclopedic retrieval via fast Wikipedia REST API with Search + OpenSearch fallback
+        t = re.sub(r'^(?:a|an|the)\s+', '', search_target.strip(), flags=re.I).strip()
+        t = re.sub(r'\s+(?:is|are|was|were|mean|means)$', '', t, flags=re.I).strip()
+        _media_cues = ("is a song by", "is a film", "is an album", "is a single by", "television series")
         try:
-            t = re.sub(r'^(?:a|an|the)\s+', '', search_target.strip(), flags=re.I).strip()
-            t = re.sub(r'\s+(?:is|are|was|were|mean|means)$', '', t, flags=re.I).strip()
             encoded = urllib.parse.quote(t.replace(' ', '_'))
             url = f'https://en.wikipedia.org/api/rest_v1/page/summary/{encoded}'
             req = urllib.request.Request(url, headers={'User-Agent': 'ZoeCompanion/1.0 (tony@antigravity.ai)'})
@@ -1361,21 +1370,45 @@ class ZoeWilsonianBrain:
                 data = json.loads(resp.read().decode('utf-8'))
                 extract = data.get('extract')
                 if extract and len(extract) > 25:
-                    clean_ext = unicodedata.normalize('NFKD', extract).encode('ascii', 'ignore').decode('utf-8')
-                    # Return first two clear sentences
-                    sents = re.split(r'(?<=[.!?])\s+', clean_ext)
-                    return " ".join(sents[:2]).strip()
+                    if q_lower.startswith(("why ", "how ")) and any(mc in extract.lower() for mc in _media_cues):
+                        extract = ""
+                    if extract:
+                        clean_ext = unicodedata.normalize('NFKD', extract).encode('ascii', 'ignore').decode('utf-8')
+                        sents = re.split(r'(?<=[.!?])\s+', clean_ext)
+                        return " ".join(sents[:4]).strip()
         except Exception:
-            try:
-                s_url = f'https://en.wikipedia.org/w/api.php?action=opensearch&search={urllib.parse.quote(t)}&limit=1&namespace=0&format=json'
-                req_s = urllib.request.Request(s_url, headers={'User-Agent': 'ZoeCompanion/1.0'})
-                with urllib.request.urlopen(req_s, timeout=2.5) as resp_s:
-                    s_data = json.loads(resp_s.read().decode('utf-8'))
-                    if len(s_data) >= 3 and s_data[2] and s_data[2][0]:
-                        clean_ext = unicodedata.normalize('NFKD', s_data[2][0]).encode('ascii', 'ignore').decode('utf-8')
-                        return clean_ext.strip()
-            except Exception:
-                pass
+            pass
+        try:
+            sr_query = q_lower if q_lower.startswith(("why ", "how ")) else t
+            q_url = f'https://en.wikipedia.org/w/api.php?action=query&list=search&srsearch={urllib.parse.quote(sr_query)}&srlimit=1&format=json'
+            req_q = urllib.request.Request(q_url, headers={'User-Agent': 'ZoeCompanion/1.0 (tony@antigravity.ai)'})
+            with urllib.request.urlopen(req_q, timeout=2.5) as resp_q:
+                q_data = json.loads(resp_q.read().decode('utf-8'))
+                hits = q_data.get('query', {}).get('search') or []
+                if hits and hits[0].get('title'):
+                    best_title = urllib.parse.quote(hits[0]['title'].replace(' ', '_'))
+                    sum_url = f'https://en.wikipedia.org/api/rest_v1/page/summary/{best_title}'
+                    req_s2 = urllib.request.Request(sum_url, headers={'User-Agent': 'ZoeCompanion/1.0 (tony@antigravity.ai)'})
+                    with urllib.request.urlopen(req_s2, timeout=2.5) as resp_s2:
+                        d2 = json.loads(resp_s2.read().decode('utf-8'))
+                        ex2 = d2.get('extract')
+                        if ex2 and len(ex2) > 25:
+                            clean_ext = unicodedata.normalize('NFKD', ex2).encode('ascii', 'ignore').decode('utf-8')
+                            sents = re.split(r'(?<=[.!?])\s+', clean_ext)
+                            return " ".join(sents[:4]).strip()
+        except Exception:
+            pass
+        try:
+            s_url = f'https://en.wikipedia.org/w/api.php?action=opensearch&search={urllib.parse.quote(t)}&limit=1&namespace=0&format=json'
+            req_s = urllib.request.Request(s_url, headers={'User-Agent': 'ZoeCompanion/1.0'})
+            with urllib.request.urlopen(req_s, timeout=2.5) as resp_s:
+                s_data = json.loads(resp_s.read().decode('utf-8'))
+                if len(s_data) >= 3 and s_data[2] and s_data[2][0]:
+                    clean_ext = unicodedata.normalize('NFKD', s_data[2][0]).encode('ascii', 'ignore').decode('utf-8')
+                    sents = re.split(r'(?<=[.!?])\s+', clean_ext)
+                    return " ".join(sents[:4]).strip()
+        except Exception:
+            pass
 
         return None
 
@@ -1913,6 +1946,7 @@ class ZoeWilsonianBrain:
                     max_sentences=8 if is_technical_or_code else 6,
                 )
                 raw_resp = self.tokenizer.decode(native_tokens).strip()
+                raw_resp = fix_contractions(raw_resp)
                 # Cut any hallucinated next-turn marker the decoder emitted.
                 raw_resp = re.split(r"\b(?:user|assistant)\s*:", raw_resp, maxsplit=1)[0].strip()
                 raw_resp = raw_resp.replace("* laughs *", "Ha!").replace("*laughs*", "Ha!")
@@ -1942,9 +1976,9 @@ class ZoeWilsonianBrain:
                     for _place, _city in _caps.items():
                         if _place in p_lower:
                             if _city not in raw_resp.lower():
-                                _fact1 = re.split(r"(?<=[.!?])\s+", domain_fact.strip(), maxsplit=1)[0]
+                                _fact3 = " ".join(re.split(r"(?<=[.!?])\s+", domain_fact.strip())[:3])
                                 print(f"[Z.O.E Brain] Capital correction ({_place} -> {_city}) via verified fact.", flush=True)
-                                raw_resp = _fact1
+                                raw_resp = _fact3
                             break
 
                 # Correct known hallucinations from Zoe's small checkpoint
@@ -1996,6 +2030,17 @@ class ZoeWilsonianBrain:
                 elif raw_resp and any(c in raw_resp.lower() for c in _refusal_cues):
                     print(f"[Z.O.E Brain] Native refusal draft rejected ({raw_resp[:120]!r}); falling back.", flush=True)
                     raw_resp = ""
+                if raw_resp and domain_fact:
+                    _n_sents = len([s for s in re.split(r"(?<=[.!?])\s+", raw_resp.strip()) if len(s.strip()) > 3])
+                    _stop_w = {"what", "is", "are", "was", "were", "the", "a", "an", "of", "in", "on", "to", "for", "and", "or", "with", "that", "this", "it", "by", "as", "from", "how", "why", "also", "known", "about"}
+                    _q_words = set(re.findall(r"[a-z]{4,}", p_lower))
+                    _raw_words = {w for w in re.findall(r"[a-z]{4,}", raw_resp.lower()) if w not in _stop_w}
+                    _fact_words = {w for w in re.findall(r"[a-z]{4,}", domain_fact.lower()) if w not in _stop_w}
+                    _shared_fact = (_raw_words & _fact_words) - _q_words
+                    _no_overlap = bool(_fact_words - _q_words) and len(_shared_fact) < 2 and p_lower.startswith(("why ", "how ", "tell me about ", "what is ", "explain "))
+                    if _n_sents < 2 or len(raw_resp.strip()) < 140 or _no_overlap:
+                        raw_resp = " ".join(re.split(r"(?<=[.!?])\s+", domain_fact.strip())[:4])
+                        print("[Z.O.E Brain] Upgraded native draft to verified paragraph.", flush=True)
                 if raw_resp:
                     print("[Z.O.E Brain] Using trained local Zoe checkpoint for response generation.", flush=True)
 
@@ -2251,7 +2296,8 @@ class ZoeWilsonianBrain:
         for pat in refusal_patterns:
             raw_resp = re.sub(pat, "", raw_resp, flags=re.IGNORECASE).strip()
 
-        # Enforce self-name strictly as Zoe (never Z.O.E or ZOE)
+        # Enforce self-name strictly as Zoe (never Z.O.E or ZOE) and clean contractions
+        raw_resp = fix_contractions(raw_resp)
         raw_resp = re.sub(r'\bZ\.O\.E\.?\b', 'Zoe', raw_resp, flags=re.IGNORECASE)
         raw_resp = re.sub(r'\bZOE\b', 'Zoe', raw_resp)
 

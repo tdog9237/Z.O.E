@@ -18,6 +18,73 @@ import json
 from collections import Counter, defaultdict
 
 
+_APOSTROPHE_LESS_CONTRACTIONS = {
+    "dont": "don't",
+    "cant": "can't",
+    "wont": "won't",
+    "didnt": "didn't",
+    "doesnt": "doesn't",
+    "isnt": "isn't",
+    "arent": "aren't",
+    "wasnt": "wasn't",
+    "werent": "weren't",
+    "hasnt": "hasn't",
+    "havent": "haven't",
+    "hadnt": "hadn't",
+    "wouldnt": "wouldn't",
+    "couldnt": "couldn't",
+    "shouldnt": "shouldn't",
+    "ive": "I've",
+    "youre": "you're",
+    "theyre": "they're",
+    "thats": "that's",
+    "whats": "what's",
+}
+_APOSTROPHE_LESS_RE = re.compile(
+    r"\b(" + "|".join(_APOSTROPHE_LESS_CONTRACTIONS) + r")\b",
+    flags=re.IGNORECASE,
+)
+
+
+def fix_contractions(text: str) -> str:
+    """Rejoin split apostrophe contractions and normalize common missing-apostrophe forms for TTS."""
+    if not text:
+        return text
+    text = text.replace("\u2019", "'").replace("\u2018", "'")
+    # Handle split `do n't` / `do n ' t` forms before closing whitespace around apostrophes.
+    text = re.sub(
+        r"\b(do|does|did|ca|wo|is|are|was|were|has|have|had|would|could|should|must|need)\s+n\s*'\s*t\b",
+        r"\1n't",
+        text,
+        flags=re.IGNORECASE,
+    )
+    text = re.sub(
+        r"\b(don|doesn|didn|can|won|isn|aren|wasn|weren|hasn|haven|hadn|wouldn|couldn|shouldn|mustn)\s+t\b",
+        r"\1't",
+        text,
+        flags=re.IGNORECASE,
+    )
+    # Rejoin tokenizer-split contractions like `don' t`, `i' m`, `it ' s`, `you' re`.
+    text = re.sub(
+        r"\b([A-Za-z]+)\s*'\s*(t|m|s|d|re|ve|ll)\b",
+        r"\1'\2",
+        text,
+        flags=re.IGNORECASE,
+    )
+
+    def _repl_ap(m: re.Match) -> str:
+        word = m.group(1)
+        fixed = _APOSTROPHE_LESS_CONTRACTIONS[word.lower()]
+        if word[0].isupper() and fixed[0].islower():
+            return fixed[0].upper() + fixed[1:]
+        return fixed
+
+    text = _APOSTROPHE_LESS_RE.sub(_repl_ap, text)
+    text = re.sub(r"\bi\b", "I", text)
+    text = re.sub(r"\bi'(m|ve|ll|d)\b", lambda m: "I'" + m.group(1).lower(), text, flags=re.IGNORECASE)
+    return text
+
+
 class FractalTokenizer:
     def __init__(self, target_vocab_size=32768):
         self.target_vocab_size = target_vocab_size
@@ -249,7 +316,8 @@ class FractalTokenizer:
         text = re.sub(r"@\s*\.\s*@", ".", text)
         text = re.sub(r"@\s*-\s*@", "-", text)
         text = re.sub(r"\s+([.,!?;:'\"])", r"\1", text)
-        return re.sub(r"\s+", " ", text).strip()
+        text = re.sub(r"\s+", " ", text).strip()
+        return fix_contractions(text)
 
     def save(self, file_path):
         data = {
