@@ -515,6 +515,7 @@ def chat():
     engine = str(data.get("engine", current_engine)).lower()
     voice = normalize_voice(data.get("voice"))
     sync_vid = bool(data.get("sync_video", False))
+    should_speak = bool(data.get("speak", True))
     local_hd = bool(data.get("local_hd", True))
     avatar_id = str(data.get("avatar_id") or "maria")
     bg_id = str(data.get("bg_id") or "minimal_office")
@@ -533,9 +534,12 @@ def chat():
         conversation_history.append({"role": "user", "content": user_message})
         conversation_history.append({"role": "assistant", "content": reply_text})
         last_used_model = f"Skill: {skill.name}"
-        video_url, video_job_id = dispatch_avatar_media(
-            reply_text, voice=voice, user_prompt=user_message, sync_video=sync_vid, epoch=req_epoch, avatar_id=avatar_id, bg_id=bg_id, local_hd=local_hd
-        )
+        if should_speak:
+            video_url, video_job_id = dispatch_avatar_media(
+                reply_text, voice=voice, user_prompt=user_message, sync_video=sync_vid, epoch=req_epoch, avatar_id=avatar_id, bg_id=bg_id, local_hd=local_hd
+            )
+        else:
+            video_url, video_job_id = None, None
         return jsonify({
             "reply": reply_text,
             "response": reply_text,
@@ -566,9 +570,12 @@ def chat():
     print(f"[Z.O.E] Reply generated in {time.time() - t0:.1f}s ({len(reply)} chars)")
 
     # 3. Dispatch speech audio (Frame-Locked Pre-Rendered MP4 when sync_video=True, or WebRTC stream)
-    video_url, video_job_id = dispatch_avatar_media(
-        reply, voice=voice, user_prompt=user_message, sync_video=sync_vid, epoch=req_epoch, avatar_id=avatar_id, bg_id=bg_id, local_hd=local_hd
-    )
+    if should_speak:
+        video_url, video_job_id = dispatch_avatar_media(
+            reply, voice=voice, user_prompt=user_message, sync_video=sync_vid, epoch=req_epoch, avatar_id=avatar_id, bg_id=bg_id, local_hd=local_hd
+        )
+    else:
+        video_url, video_job_id = None, None
 
     last_used_model = active_engine_name
     is_gibberish = False
@@ -860,6 +867,8 @@ def status():
                 "native_checkpoint": getattr(brain, "checkpoint_name", None),
                 "native_params": getattr(brain, "native_params", 0),
                 "model_device": str(getattr(brain, "device", "cpu")),
+                "ionic_coupling_active": bool(getattr(brain, "ionic_coupling_active", False)),
+                "ionic_coupling_info": getattr(brain, "ionic_coupling_info", None),
             }
     except Exception:
         pass
@@ -919,6 +928,22 @@ def reset():
     global conversation_history
     conversation_history = []
     return jsonify({"status": "reset", "message": "Conversation history cleared."})
+
+
+@app.route("/api/ionic-coupling", methods=["POST"])
+def toggle_ionic_coupling():
+    """Toggle the PROMETHEUS GatedCouplingAdapter at runtime without reloading VRAM."""
+    from zoe_wilsonian_brain import ZoeWilsonianBrain
+    brain = ZoeWilsonianBrain.get_instance()
+    data = request.get_json(silent=True) or {}
+    if "enabled" not in data:
+        return jsonify({"error": "Missing 'enabled' boolean field."}), 400
+    ok = brain.set_ionic_coupling(bool(data["enabled"]))
+    return jsonify({
+        "updated": ok,
+        "ionic_coupling_active": bool(getattr(brain, "ionic_coupling_active", False)),
+        "ionic_coupling_info": getattr(brain, "ionic_coupling_info", None),
+    }), (200 if ok else 409)
 
 
 def warm_up_services():

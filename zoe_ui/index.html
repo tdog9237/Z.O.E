@@ -757,7 +757,7 @@
           </div>
           <span id="video-placeholder-text">Loading Z.O.E... (Click to Reconnect)</span>
         </div>
-        <video id="portrait-idle-video" src="/maria_idle.mp4" autoplay loop muted playsinline preload="auto"
+        <video id="portrait-idle-video" src="/maria_idle.mp4?v=20261216" autoplay loop muted playsinline preload="auto"
           style="position:absolute; inset:0; width:100%; height:100%; object-fit:cover; border-radius:16px; z-index:2; opacity:1; pointer-events:none;"></video>
         <video id="portrait-video" autoplay playsinline preload="auto"
           style="position:absolute; inset:0; width:100%; height:100%; object-fit:cover; border-radius:16px; z-index:3; opacity:0; pointer-events:none; transition:opacity 0.22s ease;"></video>
@@ -3303,7 +3303,15 @@
       if (idleVid && idleVid.paused) {
         idleVid.play().catch(() => { });
       }
-      if (portraitVideo && !muted && (portraitVideo.srcObject || window._isSpeechVideoPlaying)) {
+      if (portraitVideo && portraitVideo.srcObject) {
+        portraitVideo.muted = true;
+        const wa = document.getElementById('webrtc-audio');
+        if (wa) {
+          wa.muted = muted;
+          if (!muted && wa.paused) wa.play().catch(() => { });
+        }
+        if (portraitVideo.paused) portraitVideo.play().catch(() => { });
+      } else if (portraitVideo && !muted && window._isSpeechVideoPlaying) {
         portraitVideo.muted = false;
         portraitVideo.volume = 1.0;
         if (portraitVideo.paused) portraitVideo.play().catch(() => { });
