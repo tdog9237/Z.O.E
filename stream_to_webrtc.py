@@ -36,7 +36,8 @@ _f5_tts_model = None
 # F5 inference is not re-entrant: concurrent calls corrupt the diffusion sampler and
 # fight for VRAM, so all clone synthesis is serialized through this lock.
 _f5_lock = threading.Lock()
-_default_voice = "en-AU-NatashaNeural"  # Default Australian Edge-TTS voice (switchable live via UI dropdown!)
+_default_voice = "en-US-AvaMultilingualNeural"  # Default warm conversational Maple-style voice (switchable live via UI dropdown!)
+_maple_turn_idx = 0
 
 _BASE_DIR = os.path.dirname(os.path.abspath(__file__))
 _BRAIN_DIR = os.path.join(_BASE_DIR, "brain_engine")
@@ -69,15 +70,18 @@ def get_f5tts_model():
             _f5_tts_model = None
     return _f5_tts_model
 
-def synthesize_edge_tts_pcm(clean: str, voice: str = "en-US-AriaNeural") -> Optional[bytes]:
-    """Synthesizes studio-grade neural speech via Edge TTS (en-US-AriaNeural) decoded into 24kHz 16-bit PCM."""
+def synthesize_edge_tts_pcm(clean: str, voice: str = "en-US-AvaMultilingualNeural") -> Optional[bytes]:
+    """Synthesizes studio-grade neural speech via Edge TTS decoded into 24kHz 16-bit PCM."""
     try:
         import edge_tts
         import av
         import concurrent.futures
 
         async def _gen():
-            c = edge_tts.Communicate(clean, voice)
+            if voice in ("en-US-AvaMultilingualNeural", "en-US-EmmaMultilingualNeural"):
+                c = edge_tts.Communicate(clean, voice, rate="+3%", pitch="+1Hz")
+            else:
+                c = edge_tts.Communicate(clean, voice)
             data = b""
             async for chunk in c.stream():
                 if chunk["type"] == "audio":
@@ -200,7 +204,8 @@ def _clean_text(text: str) -> str:
     text = text.replace('*', '')
     text = re.sub(r'\(laughs?\)|\(giggles?\)|\(chuckles?\)', 'Haha, ', text, flags=re.IGNORECASE)
 
-    # 4. Clean leading or duplicate punctuation left behind
+    # 4. Clean leading or duplicate punctuation left behind & soften em-dash pauses for warm speech cadence
+    text = re.sub(r'\s*[—–]\s*', ', ', text)
     text = re.sub(r'^[,\.!\?;:\-\s]+', '', text)
     text = re.sub(r'\s+([,;:\-\.\?!])', r'\1', text)
     text = re.sub(r'\s+', ' ', text).strip()
@@ -249,7 +254,7 @@ def synthesize_local_pcm(text: str, voice: str = "en-US-AriaNeural") -> Optional
     kokoro_to_edge = {
         "bf_emma": "en-GB-SoniaNeural",
         "bf_isabella": "en-GB-LibbyNeural",
-        "af_heart": "en-AU-NatashaNeural",
+        "af_heart": "en-US-AvaMultilingualNeural",
         "af_bella": "en-US-AriaNeural",
         "af_nicole": "en-US-JennyNeural",
         "af_sarah": "en-US-AvaNeural",
@@ -262,9 +267,9 @@ def synthesize_local_pcm(text: str, voice: str = "en-US-AriaNeural") -> Optional
     use_kokoro_direct = (not use_f5) and (voice in kokoro_voices) and (get_kokoro_pipeline() is not None)
     if not use_f5 and not use_kokoro_direct:
         if voice in kokoro_voices:
-            edge_voice = kokoro_to_edge.get(voice, "en-AU-NatashaNeural")
+            edge_voice = kokoro_to_edge.get(voice, "en-US-AvaMultilingualNeural")
         else:
-            edge_voice = voice if ("Neural" in str(voice)) else "en-AU-NatashaNeural"
+            edge_voice = voice if ("Neural" in str(voice)) else "en-US-AvaMultilingualNeural"
         t0 = time.time()
         pcm = synthesize_edge_tts_pcm(clean, voice=edge_voice)
         if not pcm:
@@ -395,7 +400,54 @@ def play_to_host_system_audio(pcm_bytes: bytes, sample_rate: int = 24000):
     except Exception as e:
         print(f"[Zoe System Audio] Direct output notice: {e}")
 
-def _prepare_speech_with_laughter(text: str, voice: str = "en-US-AriaNeural", user_prompt: str = "") -> Optional[bytes]:
+def _apply_maple_backchannel(speech_text: str, user_prompt: str = "") -> str:
+    """Adds warm, natural conversational backchannels ('Hmm, yeah...', 'Mm-hmm, yeah...') like ChatGPT Maple."""
+    global _maple_turn_idx
+    if os.environ.get("ZOE_MAPLE_BACKCHANNELS", "1") != "1":
+        return speech_text
+    if not speech_text:
+        return speech_text
+    words = speech_text.split()
+    if len(words) <= 4:
+        return speech_text
+    low = speech_text.lstrip().lower()
+    openers = (
+        "hmm", "mm-hmm", "mmm", "oh", "ooh", "ah", "aha", "yeah", "yep",
+        "right", "well", "sure", "of course", "hey", "hi", "haha", "hehe",
+        "done", "sorry", "good",
+    )
+    if any(low.startswith(op) for op in openers):
+        return speech_text
+
+    _maple_turn_idx += 1
+    if _maple_turn_idx % 4 == 0:
+        return speech_text
+
+    up = (user_prompt or "").strip().lower()
+    is_question = "?" in up or up.startswith((
+        "what", "why", "how", "who", "where", "when", "tell", "explain",
+        "show", "describe", "can you", "could you",
+    ))
+    if is_question:
+        cues = (
+            "Hmm, yeah, ", "Mmm, let's see, ", "Ooh, good question. ",
+            "Ah, right, ", "Hmm, so, ", "Yeah, so, ",
+        )
+    else:
+        cues = (
+            "Mm-hmm, yeah, ", "Oh, yeah! ", "Hmm, totally, ",
+            "Ah, yeah, ", "Right, yeah, ",
+        )
+    cue = cues[(_maple_turn_idx - 1) % len(cues)]
+    body = speech_text.lstrip()
+    if cue.endswith(", ") and body and body[0].isupper() and not body.startswith(("I ", "I'", "I’")):
+        first_tok = body.split()[0].rstrip(".,!?;:")
+        if not first_tok.isupper():
+            body = body[0].lower() + body[1:]
+    return cue + body
+
+
+def _prepare_speech_with_laughter(text: str, voice: str = "en-US-AvaMultilingualNeural", user_prompt: str = "") -> Optional[bytes]:
     """Detects humor/laughter via LaughterEngine, synthesizes speech, and places authentic 24kHz laughter PCM naturally."""
     laugh_pcm = None
     speech_text = text
@@ -419,6 +471,8 @@ def _prepare_speech_with_laughter(text: str, voice: str = "en-US-AriaNeural", us
             print(f"[Zoe Laughter] Notice: {e}", flush=True)
 
     clean = _clean_text(speech_text)
+    if clean and not laugh_pcm:
+        clean = _apply_maple_backchannel(clean, user_prompt=user_prompt)
     speech_pcm = synthesize_local_pcm(clean, voice=voice) if clean else b""
 
     if laugh_pcm and speech_pcm:
